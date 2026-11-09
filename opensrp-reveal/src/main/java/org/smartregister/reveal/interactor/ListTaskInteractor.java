@@ -162,6 +162,29 @@ public class ListTaskInteractor extends BaseInteractor {
         planRepository = RevealApplication.getInstance().getPlanDefinitionRepository();
     }
 
+    /**
+     * Fetches all active tasks attached to a single location (a clicked polygon) so the presenter
+     * can show a selection modal. A location on an upper level of the hierarchy (operational area
+     * or an admin/jurisdiction ancestor) can hold many tasks; the map feature only carries a
+     * {@code taskCount}, so the full list is loaded on demand here keyed off the feature id.
+     *
+     * <p>Reuses {@link TaskRepository#getTasksByPlanAndLocations(String, List)} with a single
+     * location id. The result is delivered on the main thread via
+     * {@link ListTaskPresenter#onTasksForLocationFetched(List, Feature)}.</p>
+     */
+    public void fetchTasksForLocation(String planId, String locationId, Feature feature) {
+        appExecutors.diskIO().execute(() -> {
+            Map<String, Set<Task>> tasks = taskRepository.getTasksByPlanAndLocations(
+                    planId, java.util.Collections.singletonList(locationId));
+            Set<Task> taskSet = tasks.get(locationId);
+            List<Task> taskList = taskSet == null ? new ArrayList<>() : new ArrayList<>(taskSet);
+            Timber.tag("TaskRender").d("fetchTasksForLocation plan=%s location=%s tasks=%d",
+                    planId, locationId, taskList.size());
+            appExecutors.mainThread().execute(() ->
+                    ((ListTaskPresenter) presenterCallBack).onTasksForLocationFetched(taskList, feature));
+        });
+    }
+
     public void fetchInterventionDetails(String interventionType, String featureId, boolean isForForm) {
         String sql = "SELECT status, start_date, end_date FROM %s WHERE id=?";
         if (IRS.equals(interventionType)) {
@@ -527,7 +550,7 @@ public class ListTaskInteractor extends BaseInteractor {
                 try {
                     featureCollection = createFeatureCollection();
                     if (operationalAreaLocation != null) {
-                        Map<String, Set<Task>> tasks;
+                        Map<String, Set<Task>> tasks = new HashMap<>();
                         Map<String, TaskRepository.TaskCount> taskCounts = null;
 
                         PlanDefinition planDefinitionById = planRepository.findPlanDefinitionById(
@@ -540,17 +563,63 @@ public class ListTaskInteractor extends BaseInteractor {
                              taskCounts = taskRepository.getGdrsMemberTaskCounts(structureIds, List.of(COMPLETE), List.of("CANCELLED"));
 
 
-                        } else {
-                            tasks = taskRepository
-                                    .getTasksByPlanAndGroup(plan, operationalAreaLocation.getId());
                         }
-                        Timber.tag("WriteValue").i("fetchLocationsWithParents operationalAreaLocation structures size %s", tasks.size());
                         List<Location> structures;
                         if (Utils.isCurrentTargetLevelStructure()) {
                             structures = structureRepository.getLocationsByParentId(operationalAreaLocation.getId());
                         } else {
                             structures = revealApplication.getLocationRepository().getLocationsByParentId(operationalAreaLocation.getId());
                         }
+
+                        // Tasks can live on the operational area itself and on its ancestor
+                        // (admin/jurisdiction) locations, not just on structures below it. Pull
+                        // tasks for the operational area, its loaded structures and its ancestors
+                        // (keyed by structure_id). The structures list that feeds the existing
+                        // structure renderer is left unchanged so normal structure rendering is
+                        // not affected; admin-level task rendering is layered on separately.
+                        if (!"TRUE".equals(sharedPreferences.getPreference(IS_GDRS_PLAN))) {
+                            List<String> taskLocationIds = new ArrayList<>();
+                            taskLocationIds.add(operationalAreaLocation.getId());
+                            for (Location structure : structures) {
+                                taskLocationIds.add(structure.getId());
+                            }
+                            for (Feature parentFeature : parentLocations) {
+                                if (parentFeature.id() != null && !taskLocationIds.contains(parentFeature.id())) {
+                                    taskLocationIds.add(parentFeature.id());
+                                }
+                            }
+                            tasks = taskRepository.getTasksByPlanAndLocations(plan, taskLocationIds);
+                            Timber.tag("TaskRender").d("fetchLocationsWithParents plan=%s oa=%s taskLocationIds=%d tasksKeyed=%d",
+                                    plan, operationalAreaLocation.getId(), taskLocationIds.size(), tasks.size());
+
+                            // Some tasks are not on child structures but on the operational area
+                            // itself or on an ancestor (admin) location. Those keyed locations are
+                            // not in the child-structure list the builder iterates, so add them as
+                            // features here. Only locations with valid geometry/properties are
+                            // added, to avoid a NullPointerException in the feature builder that
+                            // would blank the whole map.
+                            Set<String> renderedIds = structures.stream()
+                                    .map(Location::getId).collect(Collectors.toSet());
+                            for (String taskLocationId : tasks.keySet()) {
+                                if (taskLocationId == null || renderedIds.contains(taskLocationId)) {
+                                    continue;
+                                }
+                                Location taskLocation = operationalAreaLocation.getId().equals(taskLocationId)
+                                        ? operationalAreaLocation
+                                        : Utils.getLocationById(taskLocationId);
+                                if (taskLocation != null && taskLocation.getProperties() != null
+                                        && taskLocation.getGeometry() != null) {
+                                    structures.add(taskLocation);
+                                    renderedIds.add(taskLocationId);
+                                } else {
+                                    Timber.tag("TaskRender").w(
+                                            "Skipping task location %s - missing location/properties/geometry; %d task(s) will not render",
+                                            taskLocationId,
+                                            tasks.get(taskLocationId) == null ? 0 : tasks.get(taskLocationId).size());
+                                }
+                            }
+                        }
+                        Timber.tag("WriteValue").i("fetchLocationsWithParents operationalAreaLocation structures size %s", tasks.size());
                         Timber.tag("WriteValue").i("fetchLocationsWithParents operationalAreaLocation structures size %s", structures.size());
                         Map<String, Boolean> isAHouseholdByStructureList =  hdssRepository.getIsAHouseholdByStructureList(structures.stream().map(PhysicalLocation::getId).collect(Collectors.toList()));
                         Map<String, StructureDetails> structureNames = getStructureName(
@@ -576,6 +645,11 @@ public class ListTaskInteractor extends BaseInteractor {
                         adjacentOperationalAreaLocations = RevealApplication.getInstance().getLocationRepository().getLocationsByParentId(operationalAreaLocation.getProperties().getParentId());
                     }
                 } catch (Exception e) {
+                    // Log enough context to diagnose an empty/blank map: a failure here leaves the
+                    // feature collection unpopulated so nothing renders.
+                    Timber.tag("TaskRender").e(e,
+                            "fetchLocationsWithParents failed plan=%s operationalArea=%s - map may render empty",
+                            plan, operationalArea);
                     Timber.tag("Reveal Exception").w(e);
                 }
                 JSONObject finalFeatureCollection = featureCollection;

@@ -160,6 +160,9 @@ import org.smartregister.util.Constants;
 import org.smartregister.util.NetworkUtils;
 import org.smartregister.util.SyncUtils;
 
+import org.smartregister.sync.helper.TaskServiceHelper;
+
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
@@ -186,6 +189,42 @@ public class ListTasksActivity extends BaseMapActivity implements ListTaskContra
         View.OnClickListener, SyncStatusBroadcastReceiver.SyncStatusListener, UserLocationView,
         SyncProgressBroadcastReceiver.SyncProgressListener, ValidateAssignmentReceiver.UserAssignmentListener {
     private ListTaskPresenter listTaskPresenter;
+
+    /**
+     * Tasks currently offered in the task-selection screen, kept so the chosen identifier returned
+     * by {@link TaskSelectionActivity} can be mapped back to its {@link Task}.
+     */
+    private List<Task> pendingTasksForSelection;
+
+    /**
+     * Activity Result launcher for the task-selection screen. Replaces the legacy
+     * startActivityForResult/onActivityResult flow for this interaction.
+     */
+    private final androidx.activity.result.ActivityResultLauncher<Intent> taskSelectionLauncher =
+            registerForActivityResult(new androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult(),
+                    result -> {
+                        if (result.getResultCode() == RESULT_OK && result.getData() != null) {
+                            String taskIdentifier = result.getData().getStringExtra(
+                                    TaskSelectionActivity.EXTRA_SELECTED_TASK_IDENTIFIER);
+                            Task selected = findPendingTaskByIdentifier(taskIdentifier);
+                            if (selected != null && listTaskPresenter != null) {
+                                listTaskPresenter.onTaskSelected(selected);
+                            }
+                        }
+                        pendingTasksForSelection = null;
+                    });
+
+    private Task findPendingTaskByIdentifier(String taskIdentifier) {
+        if (taskIdentifier == null || pendingTasksForSelection == null) {
+            return null;
+        }
+        for (Task task : pendingTasksForSelection) {
+            if (taskIdentifier.equals(task.getIdentifier())) {
+                return task;
+            }
+        }
+        return null;
+    }
 
     private GeoJsonSource geoJsonSource;
 
@@ -1546,6 +1585,36 @@ public void focusOnUserLocation(boolean focusOnUserLocation) {
                         dialog.dismiss();
                     }
                 });
+    }
+
+    @Override
+    public void displayTaskSelectionDialog(List<Task> tasks) {
+        if (tasks == null || tasks.isEmpty()) {
+            return;
+        }
+        // Keep a reference so the identifier returned by TaskSelectionActivity can be mapped back
+        // to its Task without re-reading the DB.
+        pendingTasksForSelection = new ArrayList<>(tasks);
+
+        // The task list can be large (hundreds of tasks on an upper-level polygon). Passing it in
+        // the intent overflows the Binder transaction limit (TransactionTooLargeException), so the
+        // payload is staged in the intent_data table and only its primary key travels in the
+        // intent. The DB write is done off the main thread.
+        RevealApplication.getInstance().getAppExecutors().diskIO().execute(() -> {
+            String json = TaskServiceHelper.taskGson.toJson(tasks);
+            String intentDataId = RevealApplication.getInstance().getIntentDataRepository()
+                    .save(Task.class.getName(), json);
+            RevealApplication.getInstance().getAppExecutors().mainThread().execute(() -> {
+                if (isFinishing() || isDestroyed()) {
+                    return;
+                }
+                if (intentDataId == null) {
+                    Timber.tag("TaskRender").e("Failed to stage tasks for selection; aborting open");
+                    return;
+                }
+                taskSelectionLauncher.launch(TaskSelectionActivity.newIntent(this, intentDataId));
+            });
+        });
     }
 
     @Override

@@ -386,7 +386,18 @@ public class ListTaskPresenter implements ListTaskContract.Presenter, PasswordRe
         double currentZoom = mapboxMap.getCameraPosition().zoom;
         if (currentZoom < getMaxZoomLevel()) {
             Timber.tag("Reveal Exception").w("onMapClicked Current Zoom level" + currentZoom);
-            listTaskView.displayToast(R.string.zoom_in_to_select);
+            // Tasks can now live on upper-level polygons (operational area / admin ancestors). At
+            // these zoom levels we no longer force "zoom in to select a structure"; instead, if the
+            // clicked polygon carries tasks, open a modal to pick one. Only fall back to the zoom
+            // toast when the click does not land on a task-bearing polygon.
+            this.clickedPoint = point;
+            this.mapboxMap = mapboxMap;
+            Feature upperLevelFeature = queryClickedPolygonFeature(mapboxMap, point);
+            if (upperLevelFeature != null && getTaskCount(upperLevelFeature) > 0) {
+                onUpperLevelFeatureSelected(upperLevelFeature);
+            } else {
+                listTaskView.displayToast(R.string.zoom_in_to_select);
+            }
             return;
         }
         this.clickedPoint = point;
@@ -436,6 +447,167 @@ public class ListTaskPresenter implements ListTaskContract.Presenter, PasswordRe
     @NonNull
     private Country getBuildCountry() {
         return PreferencesUtil.getInstance().getBuildCountry();
+    }
+
+    /**
+     * Queries the polygon layer at the clicked point and returns the first matching feature, or
+     * {@code null} if none. Used at low zoom to detect clicks on upper-level (OA/admin) polygons.
+     */
+    private Feature queryClickedPolygonFeature(MapboxMap mapboxMap, LatLng point) {
+        final PointF pixel = mapboxMap.getProjection().toScreenLocation(point);
+        Context context = listTaskView.getContext();
+        List<Feature> features = mapboxMap.queryRenderedFeatures(pixel,
+                context.getString(R.string.reveal_layer_polygons));
+        if (features.isEmpty()) {
+            RectF clickArea = new RectF(pixel.x - CLICK_SELECT_RADIUS,
+                    pixel.y + CLICK_SELECT_RADIUS, pixel.x + CLICK_SELECT_RADIUS,
+                    pixel.y - CLICK_SELECT_RADIUS);
+            features = mapboxMap.queryRenderedFeatures(clickArea,
+                    context.getString(R.string.reveal_layer_polygons));
+        }
+        return features.isEmpty() ? null : features.get(0);
+    }
+
+    /**
+     * Reads the {@code taskCount} feature property (written by GeoJsonUtils) as an int, defaulting
+     * to 0 when absent or unparseable.
+     */
+    private int getTaskCount(Feature feature) {
+        String value = getPropertyValue(feature, Properties.TASK_COUNT);
+        if (StringUtils.isBlank(value)) {
+            return 0;
+        }
+        try {
+            return Integer.parseInt(value);
+        } catch (NumberFormatException e) {
+            return 0;
+        }
+    }
+
+    /**
+     * Handles a click on an upper-level polygon that carries tasks. A single task is acted on
+     * directly; multiple tasks open a selection modal. The task list is loaded on demand because
+     * the feature only carries the count, not the individual tasks.
+     */
+    private void onUpperLevelFeatureSelected(Feature feature) {
+        this.selectedFeature = feature;
+        this.changeInterventionStatus = false;
+        markStructureIneligibleSelected = false;
+        cardDetails = null;
+
+        listTaskView.closeAllCardViews();
+        listTaskView.displaySelectedFeature(feature, clickedPoint);
+
+        String planId = PreferencesUtil.getInstance().getCurrentPlanId();
+        listTaskInteractor.fetchTasksForLocation(planId, feature.id(), feature);
+    }
+
+    @Override
+    public void onTasksForLocationFetched(List<Task> tasks, Feature feature) {
+        this.selectedFeature = feature;
+        if (tasks == null || tasks.isEmpty()) {
+            listTaskView.displayNotification(listTaskView.getContext().getString(
+                    R.string.task_not_found, prefsUtil.getCurrentOperationalArea()));
+            return;
+        }
+        if (tasks.size() == 1) {
+            onTaskSelected(tasks.get(0));
+        } else {
+            listTaskView.displayTaskSelectionDialog(tasks);
+        }
+    }
+
+    @Override
+    public void onTaskSelected(Task task) {
+        if (task == null) {
+            return;
+        }
+        this.changeInterventionStatus = false;
+        this.cardDetails = null;
+        this.selectedFeatureInterventionType = task.getCode();
+
+        // Resolve form metadata from the current plan's actions for the chosen task code, mirroring
+        // how GeoJsonUtils populates the per-feature form properties. Upper-level/admin tasks may
+        // have no matching action with a form, in which case these stay null and onLocationValidated
+        // falls back to the default form-by-intervention path.
+        this.formForTask = null;
+        this.formTemplate = null;
+        this.formJson = null;
+        PlanDefinition planDefinition = RevealApplication.getInstance().getPlanDefinitionRepository()
+                .findPlanDefinitionById(PreferencesUtil.getInstance().getCurrentPlanId());
+        if (planDefinition != null && planDefinition.getActions() != null) {
+            for (org.smartregister.domain.Action action : planDefinition.getActions()) {
+                if (action.getForm() != null && action.getCode() != null
+                        && action.getCode().equals(task.getCode())) {
+                    this.formForTask = action.getForm().getName();
+                    if (action.getForm().isTemplate()) {
+                        this.formTemplate = action.getForm().getTitle();
+                        if (action.getForm().getPayload() != null) {
+                            this.formJson = action.getForm().getPayload();
+                        }
+                    }
+                    break;
+                }
+            }
+        }
+
+        // Stamp the chosen task onto the selected (polygon) feature. The feature's task properties
+        // are otherwise collapsed to the LAST task of the location (see GeoJsonUtils), so the
+        // downstream launch methods (openFormJson/openTemplate/startForm) which read task data off
+        // the feature would act on the wrong task. Overwriting them here makes the existing launch
+        // path operate on the task the user actually picked. The feature id (location uuid) is
+        // unchanged and already correct for all tasks on this location.
+        stampTaskOntoSelectedFeature(task);
+
+        Timber.tag("TaskRender").i("onTaskSelected task=%s code=%s businessStatus=%s formForTask=%s formTemplate=%s formJson=%s",
+                task.getIdentifier(), task.getCode(), task.getBusinessStatus(), formForTask, formTemplate,
+                formJson != null);
+
+        if (validateFarStructures()) {
+            validateUserLocation();
+        } else {
+            onLocationValidated();
+        }
+    }
+
+    /**
+     * Writes the chosen task's identity and resolved form metadata onto {@link #selectedFeature}
+     * so the existing feature-driven launch methods act on the picked task rather than the
+     * location's collapsed "last task" properties. Called only from the modal-selection flow.
+     */
+    private void stampTaskOntoSelectedFeature(Task task) {
+        if (selectedFeature == null || task == null) {
+            return;
+        }
+        selectedFeature.addStringProperty(TASK_IDENTIFIER, task.getIdentifier());
+        if (task.getCode() != null) {
+            selectedFeature.addStringProperty(TASK_CODE, task.getCode());
+        }
+        if (task.getBusinessStatus() != null) {
+            selectedFeature.addStringProperty(TASK_BUSINESS_STATUS, task.getBusinessStatus());
+            selectedFeature.addStringProperty(FEATURE_SELECT_TASK_BUSINESS_STATUS, task.getBusinessStatus());
+        }
+        if (task.getStatus() != null) {
+            selectedFeature.addStringProperty(TASK_STATUS, task.getStatus().name());
+        }
+
+        // Form metadata was resolved from the plan action for this task's code just above; mirror
+        // it onto the feature (or clear it) so openFormJson/openTemplate read consistent values.
+        if (formForTask != null) {
+            selectedFeature.addStringProperty(FORM_FOR_TASK, formForTask);
+        } else {
+            selectedFeature.removeProperty(FORM_FOR_TASK);
+        }
+        if (formTemplate != null) {
+            selectedFeature.addStringProperty(FORM_TEMPLATE, formTemplate);
+        } else {
+            selectedFeature.removeProperty(FORM_TEMPLATE);
+        }
+        if (formJson != null) {
+            selectedFeature.addStringProperty(FORM_JSON_FOR_TASK, formJson);
+        } else {
+            selectedFeature.removeProperty(FORM_JSON_FOR_TASK);
+        }
     }
 
     private void onFeatureSelectedByNormalClick(Feature feature) {

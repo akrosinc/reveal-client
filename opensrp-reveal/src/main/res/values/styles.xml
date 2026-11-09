@@ -18,6 +18,20 @@
         <item name="windowNoTitle">true</item>
     </style>
 
+    <!--
+      Material Components (bridge) theme used by screens built with Material widgets such as
+      MaterialToolbar and MaterialCardView (e.g. TaskSelectionActivity). The rest of the app uses
+      AppCompat themes; the bridge inherits AppCompat attributes so it can be applied per-activity
+      without affecting other screens. No action bar, since those screens supply their own toolbar.
+    -->
+    <style name="AppTheme.Material.NoActionBar" parent="Theme.MaterialComponents.Light.Bridge">
+        <item name="colorPrimary">@color/colorPrimary</item>
+        <item name="colorPrimaryDark">@color/colorPrimaryDark</item>
+        <item name="colorAccent">@color/colorAccent</item>
+        <item name="windowActionBar">false</item>
+        <item name="windowNoTitle">true</item>
+    </style>
+
     <style name="RevealDialog" parent="Theme.AppCompat.Light.Dialog">
         <item name="colorPrimary">@color/colorPrimary</item>
         <item name="colorPrimaryDark">@color/colorPrimaryDark</item>

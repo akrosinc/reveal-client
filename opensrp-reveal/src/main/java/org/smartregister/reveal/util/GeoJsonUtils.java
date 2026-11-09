@@ -45,6 +45,7 @@ import static org.smartregister.reveal.util.Constants.Properties.STRUCTURE_NAME;
 import static org.smartregister.reveal.util.Constants.Properties.TASK_BUSINESS_STATUS;
 import static org.smartregister.reveal.util.Constants.Properties.TASK_CODE;
 import static org.smartregister.reveal.util.Constants.Properties.TASK_CODE_LIST;
+import static org.smartregister.reveal.util.Constants.Properties.TASK_COUNT;
 import static org.smartregister.reveal.util.Constants.Properties.TASK_COLOR;
 import static org.smartregister.reveal.util.Constants.Properties.TASK_IDENTIFIER;
 import static org.smartregister.reveal.util.Constants.Properties.TASK_STATUS;
@@ -107,6 +108,10 @@ public class GeoJsonUtils {
                 handleFamilyRegDoneInOtherPlan(structureNames,taskProperties,structure);
                 continue;
             }
+            // Number of tasks on this location. A location may now hold many tasks (e.g. an
+            // operational area or admin location); rendering keys off count > 0 while the
+            // individual task is chosen from a modal on feature click.
+            int taskCount = taskSet.size();
             for (Task task : taskSet) {
                 calculateState(task, state, mdaStatusMap);
 
@@ -140,10 +145,12 @@ public class GeoJsonUtils {
                     }
 
 
-                    action.getConfig().entrySet().stream()
-                        .forEach(actionConfigEnumActionTaskConfigEntry -> Timber.tag("TestFrag")
-                            .i("Geojson getGeoJsonFromStructuresAndTasks key=%s,value=%s"
-                                , actionConfigEnumActionTaskConfigEntry.getKey(),actionConfigEnumActionTaskConfigEntry.getValue()));
+                    if (action.getConfig() != null) {
+                        action.getConfig().entrySet().stream()
+                            .forEach(actionConfigEnumActionTaskConfigEntry -> Timber.tag("TestFrag")
+                                .i("Geojson getGeoJsonFromStructuresAndTasks key=%s,value=%s"
+                                    , actionConfigEnumActionTaskConfigEntry.getKey(),actionConfigEnumActionTaskConfigEntry.getValue()));
+                    }
 
                     if (action.getConfig()!=null && !action.getConfig().isEmpty() && action.getConfig().containsKey(
                         ActionConfigEnum.TASK_COLOR_CONFIG)){
@@ -193,6 +200,7 @@ public class GeoJsonUtils {
             populateBusinessStatus(taskProperties, mdaStatusMap, state);
 
             taskProperties.put(TASK_CODE_LIST, interventionList.toString());
+            taskProperties.put(TASK_COUNT, String.valueOf(taskCount));
             if (structureNames.get(structure.getId()) != null) {
                 taskProperties.put(STRUCTURE_NAME, structureNames.get(structure.getId()).getStructureName());
                 taskProperties.put(FAMILY_MEMBER_NAMES, structureNames.get(structure.getId()).getFamilyMembersNames());

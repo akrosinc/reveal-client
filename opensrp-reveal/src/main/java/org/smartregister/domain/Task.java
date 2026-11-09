@@ -179,7 +179,9 @@ public class Task implements Serializable {
     @Data
     @NoArgsConstructor
     @AllArgsConstructor
-    public static class Restriction {
+    public static class Restriction implements Serializable {
+
+        private static final long serialVersionUID = 1L;
 
         private int repetitions;
 
@@ -189,7 +191,9 @@ public class Task implements Serializable {
     @Data
     @NoArgsConstructor
     @AllArgsConstructor
-    public static class Details {
+    public static class Details implements Serializable {
+
+        private static final long serialVersionUID = 1L;
 
         private Integer limitCounter;
     }

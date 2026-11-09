@@ -284,6 +284,63 @@ public class TaskRepository extends BaseRepository {
         return tasks;
     }
 
+    /**
+     * Returns tasks for a plan whose location (structure_id) is any of the supplied location ids,
+     * keyed by structure_id. Unlike {@link #getTasksByPlanAndGroup(String, String)} this is not
+     * limited to a single operational area group, so it can surface tasks that sit above or below
+     * the selected operational area (e.g. on an admin/jurisdiction location).
+     *
+     * <p>Kept as a separate method so the existing single-group behaviour is untouched.</p>
+     */
+    public Map<String, Set<Task>> getTasksByPlanAndLocations(String planId, List<String> locationIds) {
+        Map<String, Set<Task>> tasks = new HashMap<>();
+        if (planId == null || locationIds == null || locationIds.isEmpty()) {
+            return tasks;
+        }
+        Cursor cursor = null;
+        try {
+            String locationPlaceholders = TextUtils.join(",", Collections.nCopies(locationIds.size(), "?"));
+            String statusPlaceholders = TextUtils.join(",", Collections.nCopies(INACTIVE_TASK_STATUS.length, "?"));
+            String query = String.format(
+                    "SELECT * FROM %s WHERE %s=? AND %s IN (%s) AND %s NOT IN (%s) AND %s IS NULL",
+                    TASK_TABLE, PLAN_ID, STRUCTURE_ID, locationPlaceholders, STATUS,
+                    statusPlaceholders, PARENT_TASK_ID);
+
+            String[] params = new String[1 + locationIds.size() + INACTIVE_TASK_STATUS.length];
+            int idx = 0;
+            params[idx++] = planId;
+            for (String locationId : locationIds) {
+                params[idx++] = locationId;
+            }
+            for (String inactiveStatus : INACTIVE_TASK_STATUS) {
+                params[idx++] = inactiveStatus;
+            }
+
+            cursor = getReadableDatabase().rawQuery(query, params);
+            int rowCount = 0;
+            while (cursor.moveToNext()) {
+                Task task = readCursor(cursor);
+                Set<Task> taskSet = tasks.get(task.getStructureId());
+                if (taskSet == null) {
+                    taskSet = new HashSet<>();
+                }
+                taskSet.add(task);
+                tasks.put(task.getStructureId(), taskSet);
+                rowCount++;
+            }
+            Timber.tag("TaskRender").d("getTasksByPlanAndLocations plan=%s locations=%d rows=%d keyedStructures=%d",
+                    planId, locationIds.size(), rowCount, tasks.size());
+        } catch (Exception e) {
+            Timber.tag("TaskRender").e(e, "getTasksByPlanAndLocations failed plan=%s locations=%d",
+                    planId, locationIds == null ? 0 : locationIds.size());
+            Timber.tag("Reveal Exception").w(e);
+        } finally {
+            if (cursor != null)
+                cursor.close();
+        }
+        return tasks;
+    }
+
     public Map<String, Set<Task>> getTasksByPlanAndGroupForGdrs(String planId, String groupId) {
         Cursor cursor = null;
         Map<String, Set<Task>> tasks = new HashMap<>();

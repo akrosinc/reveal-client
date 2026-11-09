@@ -82,6 +82,13 @@ public interface ListTaskContract {
 
         void displayEditCDDTaskCompleteDialog();
 
+        /**
+         * Shows a modal listing the tasks attached to a clicked location (polygon) and lets the
+         * user pick one. Used when a location on an upper level of the hierarchy holds more than
+         * one task. The chosen task is reported back via {@link Presenter#onTaskSelected(Task)}.
+         */
+        void displayTaskSelectionDialog(java.util.List<Task> tasks);
+
         void setNumberOfFilters(int numberOfFilters);
 
         void setSearchPhrase(String searchPhrase);
@@ -146,5 +153,18 @@ public interface ListTaskContract {
         void onFociBoundaryLongClicked();
 
         void onCDDTaskCompleteStatusEdited(String businessStatus);
+
+        /**
+         * Called by the interactor with all tasks on a clicked location. If more than one task is
+         * present the presenter opens a selection modal; otherwise it falls through to the normal
+         * single-task flow.
+         */
+        void onTasksForLocationFetched(java.util.List<Task> tasks, Feature feature);
+
+        /**
+         * Called when the user picks a task from the selection modal. The presenter routes the
+         * chosen task into the existing task-action launch flow.
+         */
+        void onTaskSelected(Task task);
     }
 }

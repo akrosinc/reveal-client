@@ -156,6 +156,11 @@
             android:screenOrientation="portrait"
             android:theme="@style/AppTheme.NoActionBar" />
         <activity
+            android:name=".view.TaskSelectionActivity"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:theme="@style/AppTheme.Material.NoActionBar" />
+        <activity
             android:name=".view.TaskRegisterActivity"
             android:exported="false"
             android:launchMode="singleTask"

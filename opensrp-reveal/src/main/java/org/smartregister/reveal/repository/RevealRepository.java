@@ -87,6 +87,7 @@ public class RevealRepository extends Repository {
         StructureRepository.createTable(database);
         DBPullRepository.createTable(database);
         InterventionAdditionalDetailsRepository.createTable(database);
+        org.smartregister.reveal.repository.IntentDataRepository.createTable(database);
 
         onUpgrade(database, 1, BuildConfig.DATABASE_VERSION);
     }

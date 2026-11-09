@@ -95,6 +95,8 @@ public class RevealApplication extends DrishtiApplication
 
     private PlanDefinitionSearchRepository planDefinitionSearchRepository;
 
+    private org.smartregister.reveal.repository.IntentDataRepository intentDataRepository;
+
     private Map<String, Object> serverConfigs;
 
     private static CommonFtsObject commonFtsObject;
@@ -465,6 +467,13 @@ public class RevealApplication extends DrishtiApplication
             planDefinitionSearchRepository = new PlanDefinitionSearchRepository();
         }
         return planDefinitionSearchRepository;
+    }
+
+    public org.smartregister.reveal.repository.IntentDataRepository getIntentDataRepository() {
+        if (intentDataRepository == null) {
+            intentDataRepository = new org.smartregister.reveal.repository.IntentDataRepository();
+        }
+        return intentDataRepository;
     }
 
     @NonNull

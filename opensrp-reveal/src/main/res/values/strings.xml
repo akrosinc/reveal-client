@@ -69,6 +69,10 @@
     <string name="spray_form_save_failure">Error saving spray form</string>
     <string name="add_structure_form_save_failure">Error saving add structure form</string>
     <string name="zoom_in_to_select">Zoom in to select a structure</string>
+    <string name="select_task_title">Select a task</string>
+    <string name="task_label_default">Task</string>
+    <string name="no_tasks_for_location">No tasks for this location</string>
+    <string name="task_limit_counter_format">Remaining: %1$d</string>
 
 
     <string name="details_sprayed">Sprayable, Sprayed</string>

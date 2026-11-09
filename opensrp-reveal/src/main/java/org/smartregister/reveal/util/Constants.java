@@ -237,6 +237,7 @@ public interface Constants {
         public static String APP_VERSION_NAME = "appVersionName";
         public static String FORM_VERSION = "form_version";
         public static String TASK_CODE_LIST = "task_code_list";
+        public static String TASK_COUNT = "taskCount";
         public static String FAMILY_MEMBER_NAMES = "family_member_names";
         public static String PLAN_IDENTIFIER = "planIdentifier";
         public static String LOCATION_STATUS = "status";
