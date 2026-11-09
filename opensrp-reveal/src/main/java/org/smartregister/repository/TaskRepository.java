@@ -84,6 +84,7 @@ public class TaskRepository extends BaseRepository {
     public static final String HOUSEHOLD_ID = "household_id";
     public static final String COMPOUND_ID = "compound_id";
     public static final String PARENT_TASK_ID = "parent_task_id";
+    public static final String DETAILS = "details";
 
     public final TaskNotesRepository taskNotesRepository;
 
@@ -118,7 +119,8 @@ public class TaskRepository extends BaseRepository {
                     RESTRICTION_REPEAT + " INTEGER,  " +
                     RESTRICTION_START + " INTEGER,  " +
                     RESTRICTION_END + " INTEGER, " +
-                    PARENT_TASK_ID + " VARCHAR )";
+                    PARENT_TASK_ID + " VARCHAR, " +
+                    DETAILS + " VARCHAR )";
 
     private static final String CREATE_TASK_PLAN_GROUP_INDEX = "CREATE INDEX "
             + TASK_TABLE + "_plan_group_ind  ON " + TASK_TABLE + "(" + PLAN_ID + "," + GROUP_ID + "," + SYNC_STATUS + ")";
@@ -233,6 +235,9 @@ public class TaskRepository extends BaseRepository {
             }
         }
         contentValues.put(PARENT_TASK_ID, task.getParentTaskId()); // nullable
+        if (task.getDetails() != null) {
+            contentValues.put(DETAILS, TaskServiceHelper.taskGson.toJson(task.getDetails()));
+        }
 
         if (updateOnly) {
             getWritableDatabase().update(TASK_TABLE, contentValues, ID + " =?", new String[]{task.getIdentifier()});
@@ -498,6 +503,12 @@ public class TaskRepository extends BaseRepository {
         int parentTaskCol = cursor.getColumnIndex(PARENT_TASK_ID);
         if (parentTaskCol >= 0 && !cursor.isNull(parentTaskCol)) {
             task.setParentTaskId(cursor.getString(parentTaskCol));
+        }
+        // nullable — column may not exist in older DB versions. Stored as a JSON string
+        // mirroring the server's task.details jsonb column.
+        int detailsCol = cursor.getColumnIndex(DETAILS);
+        if (detailsCol >= 0 && !cursor.isNull(detailsCol)) {
+            task.setDetails(TaskServiceHelper.taskGson.fromJson(cursor.getString(detailsCol), Task.Details.class));
         }
         return task;
     }

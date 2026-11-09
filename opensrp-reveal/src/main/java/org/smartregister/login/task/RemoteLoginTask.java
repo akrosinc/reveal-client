@@ -143,7 +143,12 @@ public class RemoteLoginTask extends AsyncTask<Void, Integer, LoginResponse> {
                     }
                 } else {
                     if (response.getAccountError() != null && response.getAccountError().getError() != null) {
-                        return LoginResponse.valueOf(response.getAccountError().getError().toUpperCase(Locale.ENGLISH));
+                        String accountError = response.getAccountError().getError().toUpperCase(Locale.ENGLISH);
+                        Timber.tag("Reveal Exception").w("OAuth error: %s - %s", accountError, response.getAccountError().getErrorDescription());
+                        if ("INVALID_GRANT".equals(accountError)) {
+                            return LoginResponse.UNAUTHORIZED;
+                        }
+                        return LoginResponse.valueOf(accountError);
                     } else if (loginResponse == null) {
                         return null;
                     }

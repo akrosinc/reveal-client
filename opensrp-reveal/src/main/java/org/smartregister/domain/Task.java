@@ -161,6 +161,13 @@ public class Task implements Serializable {
      */
     private String parentTaskId;
 
+    /**
+     * Extensible task metadata synced from the server's {@code task.details} jsonb column.
+     * Currently carries {@code limitCounter}: the number of times this task may be executed
+     * before it is closed. Nullable.
+     */
+    private Details details;
+
     public Long getServerVersion() {
         return serverVersion;
     }
@@ -177,5 +184,13 @@ public class Task implements Serializable {
         private int repetitions;
 
         private Period period;
+    }
+
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class Details {
+
+        private Integer limitCounter;
     }
 }

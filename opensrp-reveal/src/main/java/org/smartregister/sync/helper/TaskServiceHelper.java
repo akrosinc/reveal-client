@@ -12,7 +12,7 @@ import static org.smartregister.family.util.DBConstants.KEY.FIRST_NAME;
 import static org.smartregister.family.util.DBConstants.KEY.GENDER;
 import static org.smartregister.family.util.DBConstants.KEY.LAST_NAME;
 import static org.smartregister.reveal.api.RevealService.ADD_TASK_URL;
-import static org.smartregister.reveal.api.RevealService.SYNC_TASK_URL;
+import static org.smartregister.reveal.api.RevealService.SYNC_ASSIGNED_TASK_URL;
 import static org.smartregister.reveal.api.RevealService.UPDATE_STATUS_URL;
 import static org.smartregister.util.PerformanceMonitoringUtils.addAttribute;
 import static org.smartregister.util.PerformanceMonitoringUtils.clearTraceAttributes;
@@ -235,20 +235,23 @@ public class TaskServiceHelper extends BaseHelper {
             baseUrl = baseUrl.substring(0, baseUrl.lastIndexOf(endString));
         }
 
-        JSONObject request = isSyncByGroupIdentifier() ? getSyncTaskRequest(plan, group, serverVersion) :
-                getSyncTaskRequest(plan, getOwner(), serverVersion);
+        // Scope (locations) is resolved server side from the user's plan assignments,
+        // so only the plans and server version are sent.
+        JSONObject request = new JSONObject();
+        request.put("plan", new JSONArray(plan));
+        request.put("serverVersion", serverVersion);
         request.put(AllConstants.RETURN_COUNT, returnCount);
 
         if (httpAgent == null) {
-            throw new IllegalArgumentException(SYNC_TASK_URL + " http agent is null");
+            throw new IllegalArgumentException(SYNC_ASSIGNED_TASK_URL + " http agent is null");
         }
 
-        Response resp = httpAgent.post(MessageFormat.format("{0}{1}", baseUrl, SYNC_TASK_URL),
+        Response resp = httpAgent.post(MessageFormat.format("{0}{1}", baseUrl, SYNC_ASSIGNED_TASK_URL),
                 request.toString());
 
         if (resp.isFailure()) {
             FirebaseLogger.logApiFailures(request.toString(),resp);
-            throw new NoHttpResponseException(SYNC_TASK_URL + " not returned data");
+            throw new NoHttpResponseException(SYNC_ASSIGNED_TASK_URL + " not returned data");
         }
 
         if (returnCount) {

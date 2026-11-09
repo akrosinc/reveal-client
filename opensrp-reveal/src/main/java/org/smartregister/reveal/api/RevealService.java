@@ -11,6 +11,9 @@ public interface RevealService {
     String DB_PULL_UPDATE_URL = "/rest/dbpull/update";
 
     String SYNC_TASK_URL = "/rest/v2/task/sync";
+
+    // Server resolves scope from the user's organization plan assignments (no group needed)
+    String SYNC_ASSIGNED_TASK_URL = "/rest/v2/task/sync/assigned";
     String ADD_TASK_URL = "/rest/v2/task/add";
     String UPDATE_STATUS_URL = "/rest/v2/task/update_status";
 

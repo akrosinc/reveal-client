@@ -198,6 +198,12 @@ public class RevealApplication extends DrishtiApplication
                                 Country.GDRS);
                         Environment environment = new Environment("LOCAL",environmentDetails);
                         servers.add(environment);
+
+                        EnvironmentDetails trevEnvironmentDetails = new EnvironmentDetails("https://api-iq-zm.akros.digital:5443",
+                            "https://sso-iq-zm.akros.digital",
+                            Country.GDRS);
+                        Environment trevEnvironment = new Environment("TREV",trevEnvironmentDetails);
+                        servers.add(trevEnvironment);
                     }
                     Gson gson = new Gson();
                     servers.forEach(server -> PreferencesUtil.getInstance().setEnvironment(server.getKey(), gson.toJson(server.getData())));

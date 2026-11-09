@@ -133,14 +133,12 @@ public class GeoJsonUtils {
                         taskProperties.put(FORM_FOR_TASK,action.getForm().getName());
                         if (action.getForm().isTemplate()){
                             taskProperties.put(FORM_TEMPLATE,action.getForm().getTitle());
-                            Timber.tag("TestFrag").i("Geojson getGeoJsonFromStructuresAndTasks payload='%s'",action.getForm().getPayload());
                             if (action.getForm().getPayload()!=null){
                                 taskProperties.put(FORM_JSON_FOR_TASK,action.getForm().getPayload());
                             }
                         }
                     }
 
-                    Timber.tag("TestFrag").i("Geojson getGeoJsonFromStructuresAndTasks action.getConfig()='%s'",action.getConfig());
 
                     action.getConfig().entrySet().stream()
                         .forEach(actionConfigEnumActionTaskConfigEntry -> Timber.tag("TestFrag")
@@ -149,11 +147,9 @@ public class GeoJsonUtils {
 
                     if (action.getConfig()!=null && !action.getConfig().isEmpty() && action.getConfig().containsKey(
                         ActionConfigEnum.TASK_COLOR_CONFIG)){
-                        Timber.tag("TestFrag").i("Geojson getGeoJsonFromStructuresAndTasks not null and has key action.getConfig()='%s'",action.getConfig());
 
                         ActionTaskConfig actionTaskConfig = action.getConfig()
                             .get(ActionConfigEnum.TASK_COLOR_CONFIG);
-                        Timber.tag("TestFrag").i("Geojson getGeoJsonFromStructuresAndTasks actionTaskConfig='%s'",actionTaskConfig);
 
                         if (actionTaskConfig!=null) {
                             Timber.tag("TestFrag").i("Geojson getGeoJsonFromStructuresAndTasks actionTaskConfig is not null actionTaskConfig='%s'",actionTaskConfig);
