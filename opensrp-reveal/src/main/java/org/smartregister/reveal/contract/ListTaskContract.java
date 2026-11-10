@@ -87,7 +87,7 @@ public interface ListTaskContract {
          * user pick one. Used when a location on an upper level of the hierarchy holds more than
          * one task. The chosen task is reported back via {@link Presenter#onTaskSelected(Task)}.
          */
-        void displayTaskSelectionDialog(java.util.List<Task> tasks);
+        void displayTaskSelectionDialog(java.util.List<Task> tasks, String locationName);
 
         void setNumberOfFilters(int numberOfFilters);
 

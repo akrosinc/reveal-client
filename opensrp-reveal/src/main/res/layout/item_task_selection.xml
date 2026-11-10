@@ -39,6 +39,17 @@
             tools:text="Not Visited" />
 
         <TextView
+            android:id="@+id/task_created"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:textColor="@color/dark_grey_text"
+            android:textSize="12sp"
+            android:visibility="gone"
+            tools:text="Created: 09 Nov 2026 14:30"
+            tools:visibility="visible" />
+
+        <TextView
             android:id="@+id/task_limit_counter"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"

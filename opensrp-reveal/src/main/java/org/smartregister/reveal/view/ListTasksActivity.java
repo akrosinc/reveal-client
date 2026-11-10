@@ -1588,7 +1588,7 @@ public void focusOnUserLocation(boolean focusOnUserLocation) {
     }
 
     @Override
-    public void displayTaskSelectionDialog(List<Task> tasks) {
+    public void displayTaskSelectionDialog(List<Task> tasks, String locationName) {
         if (tasks == null || tasks.isEmpty()) {
             return;
         }
@@ -1612,7 +1612,8 @@ public void focusOnUserLocation(boolean focusOnUserLocation) {
                     Timber.tag("TaskRender").e("Failed to stage tasks for selection; aborting open");
                     return;
                 }
-                taskSelectionLauncher.launch(TaskSelectionActivity.newIntent(this, intentDataId));
+                taskSelectionLauncher.launch(
+                        TaskSelectionActivity.newIntent(this, intentDataId, locationName));
             });
         });
     }

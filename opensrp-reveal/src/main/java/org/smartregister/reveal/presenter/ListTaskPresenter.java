@@ -513,7 +513,11 @@ public class ListTaskPresenter implements ListTaskContract.Presenter, PasswordRe
         if (tasks.size() == 1) {
             onTaskSelected(tasks.get(0));
         } else {
-            listTaskView.displayTaskSelectionDialog(tasks);
+            String locationName = feature != null
+                    && feature.hasProperty(org.smartregister.reveal.util.Constants.Map.NAME_PROPERTY)
+                    ? feature.getStringProperty(org.smartregister.reveal.util.Constants.Map.NAME_PROPERTY)
+                    : null;
+            listTaskView.displayTaskSelectionDialog(tasks, locationName);
         }
     }
 

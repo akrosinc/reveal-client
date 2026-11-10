@@ -15,6 +15,8 @@ import org.smartregister.reveal.R;
 
 import java.util.Objects;
 
+// createdDate(...) is shared from the overview adapter so both lists format the date identically.
+
 /**
  * RecyclerView adapter for the task-selection screen. Uses {@link ListAdapter} with
  * {@link DiffUtil} so list updates are diffed rather than brute-force refreshed. Each row is a
@@ -71,12 +73,14 @@ public class TaskSelectionAdapter extends ListAdapter<Task, TaskSelectionAdapter
 
         private final TextView codeTextView;
         private final TextView statusTextView;
+        private final TextView createdTextView;
         private final TextView counterTextView;
 
         TaskViewHolder(@NonNull View itemView) {
             super(itemView);
             codeTextView = itemView.findViewById(R.id.task_code);
             statusTextView = itemView.findViewById(R.id.task_business_status);
+            createdTextView = itemView.findViewById(R.id.task_created);
             counterTextView = itemView.findViewById(R.id.task_limit_counter);
         }
 
@@ -90,6 +94,15 @@ public class TaskSelectionAdapter extends ListAdapter<Task, TaskSelectionAdapter
             } else {
                 statusTextView.setVisibility(View.VISIBLE);
                 statusTextView.setText(task.getBusinessStatus());
+            }
+
+            String createdText = TaskSelectionOverviewAdapter.createdDate(task);
+            if (createdText == null) {
+                createdTextView.setVisibility(View.GONE);
+            } else {
+                createdTextView.setVisibility(View.VISIBLE);
+                createdTextView.setText(itemView.getContext()
+                        .getString(R.string.task_created_format, createdText));
             }
 
             Integer counter = limitCounter(task);

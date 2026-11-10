@@ -73,6 +73,12 @@
     <string name="task_label_default">Task</string>
     <string name="no_tasks_for_location">No tasks for this location</string>
     <string name="task_limit_counter_format">Remaining: %1$d</string>
+    <string name="current_tasks_section_title">Current tasks</string>
+    <string name="task_actions_section_title">Actions</string>
+    <string name="action_task_count_format">%1$d task(s)</string>
+    <string name="select_action_tasks_title">%1$s</string>
+    <string name="latest_task_label">Latest</string>
+    <string name="task_created_format">Created: %1$s</string>
 
 
     <string name="details_sprayed">Sprayable, Sprayed</string>
