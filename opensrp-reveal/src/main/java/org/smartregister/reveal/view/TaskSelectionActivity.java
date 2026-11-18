@@ -14,17 +14,22 @@ import androidx.recyclerview.widget.RecyclerView;
 import com.google.android.material.appbar.MaterialToolbar;
 import com.google.gson.reflect.TypeToken;
 
+import org.joda.time.DateTime;
+import org.json.JSONObject;
 import org.smartregister.domain.PlanDefinition;
 import org.smartregister.domain.Task;
 import org.smartregister.reveal.R;
+import org.smartregister.reveal.adapter.TaskCapturesAdapter;
 import org.smartregister.reveal.adapter.TaskSelectionAdapter;
 import org.smartregister.reveal.adapter.TaskSelectionOverviewAdapter;
 import org.smartregister.reveal.application.RevealApplication;
 import org.smartregister.reveal.model.TaskActionGroup;
+import org.smartregister.reveal.template.FormRecyclerFormActivity;
 import org.smartregister.reveal.util.PreferencesUtil;
 import org.smartregister.sync.helper.TaskServiceHelper;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 import timber.log.Timber;
@@ -33,15 +38,17 @@ import timber.log.Timber;
  * Lists the tasks attached to a single clicked location (an upper-level polygon such as an
  * operational area or admin/jurisdiction location) and lets the user pick one to act on.
  *
- * <p>The screen has two levels:</p>
+ * <p>The screen has three levels:</p>
  * <ol>
- *   <li><b>Overview</b> ({@link TaskSelectionOverviewAdapter}) - a "Current tasks" section listing
- *       the single most-recent task per action, and an "Actions" section listing each action with
- *       its task count. Tapping a current-task row selects that task directly; tapping an action
- *       card drills into its task list.</li>
- *   <li><b>Action task list</b> ({@link TaskSelectionAdapter}) - every task for the chosen action.
- *       Tapping a row selects that task. The toolbar back arrow returns to the overview.</li>
+ *   <li><b>Overview</b> ({@link TaskSelectionOverviewAdapter}) - "Current tasks" (each action's
+ *       latest open task), "Completed" and "Actions" (each action with its task count). Tapping an
+ *       action card drills into its task list.</li>
+ *   <li><b>Action task list</b> ({@link TaskSelectionAdapter}) - every task for the chosen action.</li>
+ *   <li><b>Task view</b> ({@link TaskCapturesAdapter}) - opened by tapping any task. Shows its
+ *       status, remaining limit and previous captures, with "Capture details" (new pass, blank
+ *       form) and "Edit details" per capture (correction, not a pass).</li>
  * </ol>
+ * <p>Back steps up one level at a time.</p>
  *
  * <p>Launched for a result from {@link ListTasksActivity} via the Activity Result API. On
  * selection it returns the chosen task's identifier in {@link #EXTRA_SELECTED_TASK_IDENTIFIER};
@@ -68,11 +75,19 @@ public class TaskSelectionActivity extends AppCompatActivity {
 
     private TaskSelectionOverviewAdapter overviewAdapter;
     private TaskSelectionAdapter actionTasksAdapter;
+    private TaskCapturesAdapter capturesAdapter;
 
     private List<TaskActionGroup> groups = new ArrayList<>();
 
-    /** Whether the action-task-list (drill-down) is currently shown instead of the overview. */
-    private boolean showingActionTasks;
+    /** The three levels of this screen. */
+    private enum Level { OVERVIEW, ACTION_TASKS, TASK_VIEW }
+
+    private Level level = Level.OVERVIEW;
+    /** Level to return to when backing out of the task view. */
+    private Level levelBeforeTaskView = Level.OVERVIEW;
+    /** The action currently drilled into, so back from the task view can re-show its list. */
+    @Nullable
+    private TaskActionGroup currentGroup;
 
     /** Name of the clicked location; shown as the overview toolbar title when present. */
     @Nullable
@@ -116,6 +131,19 @@ public class TaskSelectionActivity extends AppCompatActivity {
             }
         });
         actionTasksAdapter = new TaskSelectionAdapter(this::onTaskChosen);
+        capturesAdapter = new TaskCapturesAdapter(new TaskCapturesAdapter.Listener() {
+            @Override
+            public void onCaptureDetails(@NonNull Task task) {
+                returnTask(task, FormRecyclerFormActivity.SAVE_MODE_CAPTURE, null);
+            }
+
+            @Override
+            public void onEditDetails(@NonNull Task task,
+                                      @NonNull TaskCapturesAdapter.Capture capture) {
+                returnTask(task, FormRecyclerFormActivity.SAVE_MODE_EDIT,
+                        capture.getFormSubmissionId());
+            }
+        });
 
         locationName = getIntent().getStringExtra(EXTRA_LOCATION_NAME);
 
@@ -165,7 +193,8 @@ public class TaskSelectionActivity extends AppCompatActivity {
 
     /** Shows the two-section overview (current tasks + action counts). */
     private void bindOverview() {
-        showingActionTasks = false;
+        level = Level.OVERVIEW;
+        currentGroup = null;
         toolbar.setTitle(locationName == null || locationName.trim().isEmpty()
                 ? getString(R.string.select_task_title)
                 : locationName);
@@ -181,13 +210,15 @@ public class TaskSelectionActivity extends AppCompatActivity {
 
         overviewAdapter.setGroups(groups,
                 getString(R.string.current_tasks_section_title),
+                getString(R.string.completed_tasks_section_title),
                 getString(R.string.task_actions_section_title));
         recyclerView.setAdapter(overviewAdapter);
     }
 
     /** Drills into a single action, listing all of its tasks. */
     private void showActionTasks(@NonNull TaskActionGroup group) {
-        showingActionTasks = true;
+        level = Level.ACTION_TASKS;
+        currentGroup = group;
         toolbar.setTitle(group.getDisplayTitle().isEmpty()
                 ? getString(R.string.task_label_default)
                 : group.getDisplayTitle());
@@ -199,27 +230,114 @@ public class TaskSelectionActivity extends AppCompatActivity {
         actionTasksAdapter.submitList(new ArrayList<>(group.getTasks()));
     }
 
-    /** Toolbar/back handling: from the action list, go back to the overview; otherwise finish. */
-    private void onBackNavigation() {
-        if (showingActionTasks) {
+    /**
+     * Back handling: task view → the level it was opened from; action list → overview;
+     * overview → finish. Returns {@code false} when the screen should close.
+     */
+    private boolean navigateUp() {
+        if (level == Level.TASK_VIEW) {
+            if (levelBeforeTaskView == Level.ACTION_TASKS && currentGroup != null) {
+                showActionTasks(currentGroup);
+            } else {
+                bindOverview();
+            }
+            return true;
+        }
+        if (level == Level.ACTION_TASKS) {
             bindOverview();
-        } else {
+            return true;
+        }
+        return false;
+    }
+
+    private void onBackNavigation() {
+        if (!navigateUp()) {
             finish();
         }
     }
 
     @Override
     public void onBackPressed() {
-        if (showingActionTasks) {
-            bindOverview();
-        } else {
+        if (!navigateUp()) {
             super.onBackPressed();
         }
     }
 
+    /** A task was tapped (current, completed or drill-down): open its task view. */
     private void onTaskChosen(Task task) {
+        levelBeforeTaskView = level;
+        level = Level.TASK_VIEW;
+        String title = actionTitleFor(task);
+        toolbar.setTitle(title);
+
+        RevealApplication.getInstance().getAppExecutors().diskIO().execute(() -> {
+            // Re-read the task: the staged copy may predate the latest capture.
+            Task fresh = RevealApplication.getInstance().getTaskRepository()
+                    .getTaskByIdentifier(task.getIdentifier());
+            Task shown = fresh != null ? fresh : task;
+            List<TaskCapturesAdapter.Capture> captures = loadCaptures(shown.getIdentifier());
+            RevealApplication.getInstance().getAppExecutors().mainThread().execute(() -> {
+                if (isFinishing() || isDestroyed() || level != Level.TASK_VIEW) {
+                    return;
+                }
+                recyclerView.setVisibility(View.VISIBLE);
+                if (emptyStateView != null) emptyStateView.setVisibility(View.GONE);
+                capturesAdapter.setData(shown, title, captures);
+                recyclerView.setAdapter(capturesAdapter);
+            });
+        });
+    }
+
+    /** The task's captures (events), numbered as passes in capture order, newest first. */
+    private List<TaskCapturesAdapter.Capture> loadCaptures(String taskIdentifier) {
+        List<JSONObject> events = RevealApplication.getInstance().getContext()
+                .getEventClientRepository().getEventsByTaskIdentifier(taskIdentifier);
+        List<TaskCapturesAdapter.Capture> captures = new ArrayList<>();
+        for (int i = 0; i < events.size(); i++) {
+            JSONObject event = events.get(i);
+            String formSubmissionId = event.optString("formSubmissionId", null);
+            if (formSubmissionId == null) {
+                continue;
+            }
+            captures.add(new TaskCapturesAdapter.Capture(i + 1, formSubmissionId,
+                    formatEventDate(event.optString("eventDate", null))));
+        }
+        Collections.reverse(captures);
+        return captures;
+    }
+
+    @Nullable
+    private static String formatEventDate(@Nullable String raw) {
+        if (raw == null || raw.isEmpty()) {
+            return null;
+        }
+        try {
+            return TaskSelectionOverviewAdapter.CREATED_DATE_FORMAT.print(DateTime.parse(raw));
+        } catch (IllegalArgumentException e) {
+            return raw;
+        }
+    }
+
+    @NonNull
+    private String actionTitleFor(@NonNull Task task) {
+        for (TaskActionGroup group : groups) {
+            boolean inGroup = group.getTasks().stream()
+                    .anyMatch(t -> t.getIdentifier() != null
+                            && t.getIdentifier().equals(task.getIdentifier()));
+            if (inGroup && !group.getDisplayTitle().isEmpty()) {
+                return group.getDisplayTitle();
+            }
+        }
+        return getString(R.string.task_label_default);
+    }
+
+    /** Returns the task to the caller with the chosen mode; the caller opens the form. */
+    private void returnTask(@NonNull Task task, @NonNull String saveMode,
+                            @Nullable String editFormSubmissionId) {
         Intent data = new Intent();
         data.putExtra(EXTRA_SELECTED_TASK_IDENTIFIER, task.getIdentifier());
+        data.putExtra(FormRecyclerFormActivity.EXTRA_SAVE_MODE, saveMode);
+        data.putExtra(FormRecyclerFormActivity.EXTRA_EDIT_FORM_SUBMISSION_ID, editFormSubmissionId);
         setResult(RESULT_OK, data);
         finish();
     }

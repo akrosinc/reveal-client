@@ -223,6 +223,13 @@ public interface Constants {
         public static String TASK_STATUS = "taskStatus";
         public static String TASK_CODE = "taskCode";
         public static String TASK_COLOR = "taskColor";
+        /**
+         * Event detail key marking who owns the task's status. When set to
+         * {@link #TASK_MANAGED_BY_TEMPLATE}, RevealClientProcessor must not update the task;
+         * FormRecyclerFormActivity is the sole owner of its status, business status and counters.
+         */
+        public static String TASK_MANAGED_BY = "taskManagedBy";
+        public static String TASK_MANAGED_BY_TEMPLATE = "formRecyclerForm";
         public static String FORM_FOR_TASK = "taskForm";
         public static String FORM_JSON_FOR_TASK = "taskFormJson";
         public static String FORM_TEMPLATE = "formTemplate";

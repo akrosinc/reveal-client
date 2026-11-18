@@ -271,6 +271,13 @@ public class RevealClientProcessor extends ClientProcessorForJava {
     }
 
     private String updateTask(Event event, boolean localEvents) {
+        // Tasks driven by FormRecyclerFormActivity own their status there; never touch them here.
+        if (Constants.Properties.TASK_MANAGED_BY_TEMPLATE.equals(
+                event.getDetails().get(Constants.Properties.TASK_MANAGED_BY))) {
+            Timber.i("updateTask: skipping template-managed task %s",
+                    event.getDetails().get(TASK_IDENTIFIER));
+            return null;
+        }
         String taskIdentifier = event.getDetails().get(TASK_IDENTIFIER);
         Task task = taskRepository.getTaskByIdentifier(taskIdentifier);
         String operationalAreaId = null;

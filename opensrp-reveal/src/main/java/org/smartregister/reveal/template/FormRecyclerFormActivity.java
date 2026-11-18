@@ -1,6 +1,5 @@
 package org.smartregister.reveal.template;
 
-import static org.smartregister.reveal.util.Constants.BusinessStatus.IN_PROGRESS;
 import static org.smartregister.reveal.util.Constants.BusinessStatus.NOT_VISITED;
 import static org.smartregister.reveal.util.Constants.Properties.FORM_FOR_TASK;
 import static org.smartregister.reveal.util.Constants.Properties.FORM_JSON_FOR_TASK;
@@ -28,7 +27,6 @@ import org.smartregister.domain.Task;
 import org.smartregister.repository.TaskRepository;
 import org.smartregister.reveal.R;
 import org.smartregister.reveal.application.RevealApplication;
-import org.smartregister.reveal.interactor.BaseInteractor;
 import org.smartregister.reveal.util.AppExecutors;
 import org.smartregister.reveal.util.Constants;
 import org.smartregister.reveal.util.PreferencesUtil;
@@ -90,6 +88,15 @@ public class FormRecyclerFormActivity extends TemplateHostActivity
      * can be pre-filled. Mirrors {@link #injectParentFieldsIntoChildForm} across the intent boundary.
      */
     public static final String EXTRA_PARENT_VALUES         = "parentValues";
+    /**
+     * "capture" (default, "Capture details": a new pass) or "edit" ("Edit details": correct an
+     * existing capture; counts and status are left unchanged).
+     */
+    public static final String EXTRA_SAVE_MODE             = "saveMode";
+    public static final String SAVE_MODE_CAPTURE           = "capture";
+    public static final String SAVE_MODE_EDIT              = "edit";
+    /** Form submission id of the event being corrected; required when {@link #EXTRA_SAVE_MODE} is "edit". */
+    public static final String EXTRA_EDIT_FORM_SUBMISSION_ID = "editFormSubmissionId";
 
     /* ------------------------------------------------------------------ fragment tags */
     private static final String TAG_FORM1    = "form1";
@@ -163,6 +170,15 @@ public class FormRecyclerFormActivity extends TemplateHostActivity
     private AppExecutors         appExecutors;
     private TaskRepository       taskRepository;
     private RevealJsonFormUtils  formUtils;
+    private TemplateEventSaver   eventSaver;
+    private TemplateTaskUpdater  taskUpdater;
+
+    /** Mode for saves of this activity's own form (child forms always save as a capture). */
+    private TemplateTaskUpdater.Mode saveMode = TemplateTaskUpdater.Mode.CAPTURE;
+    /** Form submission id of the event being corrected, when {@link #saveMode} is EDIT. */
+    private String editFormSubmissionId;
+    /** True when "Capture details" was explicitly requested: open a blank form, no pre-fill. */
+    private boolean freshCapture;
     private TaskListFragment     taskListFragment;
 
     private LinearLayout progressOverlay;
@@ -203,6 +219,8 @@ public class FormRecyclerFormActivity extends TemplateHostActivity
         Timber.tag("TestFrag").i("FormRecyclerFormActivity openFormByTemplate onCreate");
         readExtras();
         formUtils      = new RevealJsonFormUtils();
+        eventSaver     = new TemplateEventSaver();
+        taskUpdater    = new TemplateTaskUpdater();
         taskRepository = RevealApplication.getInstance().getTaskRepository();
         appExecutors   = RevealApplication.getInstance().getAppExecutors();
 
@@ -216,6 +234,13 @@ public class FormRecyclerFormActivity extends TemplateHostActivity
         // If the form declares a "formBehaviour" block, it overrides the intent extras.
         // When absent (or partially specified) the previously-read intent extras remain in effect.
         readFormBehaviour(formJSON);
+
+        // Edit details corrects this form's own capture only. Child tasks belong to a pass that
+        // is already closed, so the child list (and its count/Generate/complete checks) is off.
+        if (saveMode == TemplateTaskUpdater.Mode.EDIT) {
+            childListDisplay  = false;
+            childListEditable = false;
+        }
 
         // Apply any parent field values forwarded from a launching template into this form's
         // matching hidden fields (cross-activity equivalent of injectParentFieldsIntoChildForm).
@@ -292,10 +317,13 @@ public class FormRecyclerFormActivity extends TemplateHostActivity
             String json = data.getStringExtra(Constants.JSON_FORM_PARAM_JSON);
             showProgress("Saving Task…");
             appExecutors.diskIO().execute(() -> {
-                saveChildTaskForm(json);
-                // refreshTaskList + checkAllComplete are called from
-                // FormSaveInteractor.onFormSaved on the main thread after task update
-                appExecutors.mainThread().execute(this::hideProgress);
+                // A child form is always a new capture of that child task.
+                persistForm(json, TemplateTaskUpdater.Mode.CAPTURE);
+                appExecutors.mainThread().execute(() -> {
+                    hideProgress();
+                    refreshTaskList();
+                    checkAllComplete();
+                });
             });
         }
     }
@@ -420,7 +448,8 @@ public class FormRecyclerFormActivity extends TemplateHostActivity
 
                 // Pre-populate household_id_value with UUID for fresh forms only
                 // (when re-opening, populateForm from last event will overwrite with the saved value)
-                if (Constants.BusinessStatus.NOT_VISITED.equals(parentTask.getBusinessStatus())) {
+                if (freshCapture
+                        || Constants.BusinessStatus.NOT_VISITED.equals(parentTask.getBusinessStatus())) {
                     try {
                         formUtils.populateField(currentForm, FIELD_HOUSEHOLD_ID,
                                 java.util.UUID.randomUUID().toString(),
@@ -434,23 +463,30 @@ public class FormRecyclerFormActivity extends TemplateHostActivity
             Timber.tag("FormSaveInteractor").e(e, "populateForm1: error injecting entity_id/details");
         }
 
-        // If the parent task has been completed/started before, find the last event and pre-fill
-        if (Task.TaskStatus.COMPLETED.equals(parentTask.getStatus())
-                || !NOT_VISITED.equals(parentTask.getBusinessStatus())) {
-
-            Timber.tag("FormSaveInteractor").i("populateForm1: task not NOT_VISITED, looking for last event");
-
-            String encounterType = workingForm.optString(Constants.JsonForm.ENCOUNTER_TYPE, "");
-            String entityId = parentTask.getForEntity();
-
-            Timber.tag("FormSaveInteractor").i("populateForm1: searching with entityId=%s, encounterType=%s",
-                    entityId, encounterType);
+        // Edit details: pre-fill from the chosen event. Otherwise, if the task has been
+        // completed/started before, pre-fill from the last event.
+        boolean editing = saveMode == TemplateTaskUpdater.Mode.EDIT;
+        if (editing
+                || (!freshCapture
+                    && (Task.TaskStatus.COMPLETED.equals(parentTask.getStatus())
+                        || !NOT_VISITED.equals(parentTask.getBusinessStatus())))) {
 
             org.smartregister.repository.EventClientRepository ecRepo =
                     RevealApplication.getInstance().getContext().getEventClientRepository();
 
-            JSONObject eventJson = ecRepo.getEventsByBaseEntityIdAndEventType(
-                    entityId, encounterType);
+            String encounterType = workingForm.optString(Constants.JsonForm.ENCOUNTER_TYPE, "");
+            String entityId = parentTask.getForEntity();
+
+            JSONObject eventJson;
+            if (editing) {
+                Timber.tag("FormSaveInteractor").i("populateForm1: edit mode, loading event %s",
+                        editFormSubmissionId);
+                eventJson = ecRepo.getEventsByFormSubmissionId(editFormSubmissionId);
+            } else {
+                Timber.tag("FormSaveInteractor").i("populateForm1: searching last event with entityId=%s, encounterType=%s",
+                        entityId, encounterType);
+                eventJson = ecRepo.getEventsByBaseEntityIdAndEventType(entityId, encounterType);
+            }
 
             Timber.tag("FormSaveInteractor").i("populateForm1: eventJson found=%b",
                     eventJson != null);
@@ -911,8 +947,8 @@ public class FormRecyclerFormActivity extends TemplateHostActivity
         appExecutors.diskIO().execute(() -> {
             // Validate: all child tasks must be "Complete" before the parent form can be saved
             if (recyclerVisible && parentTaskId != null) {
-                String planId = PreferencesUtil.getInstance().getCurrentPlanId();
-                Set<Task> childTasks = taskRepository.getTasksByParentId(parentTaskId, planId);
+                Set<Task> childTasks =
+                        TemplateTaskUpdater.currentPassChildren(taskRepository, parentTaskId);
 
                 if (!childTasks.isEmpty()) {
                     boolean allChildrenComplete = childTasks.stream()
@@ -945,17 +981,18 @@ public class FormRecyclerFormActivity extends TemplateHostActivity
                 if (taskListFragment != null) taskListFragment.hideError();
             });
 
-            Timber.tag("FormSaveInteractor").i("onFormSaved: diskIO - calling saveForm");
-            saveForm(json);
-            Timber.tag("FormSaveInteractor").i("onFormSaved: diskIO - saveForm complete");
-
-            Timber.tag("FormSaveInteractor").i("onFormSaved: diskIO - updating parent business status");
-            updateParentBusinessStatus(json);
-            Timber.tag("FormSaveInteractor").i("onFormSaved: diskIO - parent business status updated");
+            Timber.tag("FormSaveInteractor").i("onFormSaved: diskIO - saving (%s)", saveMode);
+            boolean saved = persistForm(json, saveMode);
 
             appExecutors.mainThread().execute(() -> {
-                Timber.tag("FormSaveInteractor").i("onFormSaved: mainThread - save complete, finishing activity");
                 hideProgress();
+                if (!saved) {
+                    android.widget.Toast.makeText(this, "Saving failed, please try again",
+                            android.widget.Toast.LENGTH_LONG).show();
+                    return;
+                }
+                Timber.tag("FormSaveInteractor").i("onFormSaved: mainThread - save complete, finishing activity");
+                checkAllComplete();
                 finish();
             });
         });
@@ -1191,16 +1228,6 @@ public class FormRecyclerFormActivity extends TemplateHostActivity
 
 
 
-    private void onForm2Saved(String json) {
-        showProgress("Saving…");
-        appExecutors.diskIO().execute(() -> {
-            saveForm(json);
-            appExecutors.mainThread().execute(() -> {
-                hideProgress();
-                checkAllComplete();
-            });
-        });
-    }
 
     /* ------------------------------------------------------------------ Task List */
 
@@ -1240,7 +1267,8 @@ public class FormRecyclerFormActivity extends TemplateHostActivity
         showProgress("Loading Tasks…");
         appExecutors.diskIO().execute(() -> {
             String planId = PreferencesUtil.getInstance().getCurrentPlanId();
-            Set<Task> childTasks = taskRepository.getTasksByParentId(parentTaskId, planId);
+            // Only the current pass's children; earlier passes' children are history.
+            Set<Task> childTasks = TemplateTaskUpdater.currentPassChildren(taskRepository, parentTaskId);
 
             Timber.tag("FormSaveInteractor").i("refreshTaskList: parentTaskId=%s, planId=%s, childTasks found=%d",
                     parentTaskId, planId, childTasks.size());
@@ -1274,8 +1302,8 @@ public class FormRecyclerFormActivity extends TemplateHostActivity
         appExecutors.diskIO().execute(() -> {
             String planId = PreferencesUtil.getInstance().getCurrentPlanId();
 
-            // 1. Cancel all existing child tasks
-            Set<Task> existing = taskRepository.getTasksByParentId(parentTaskId, planId);
+            // 1. Cancel the current pass's child tasks (earlier passes' children are kept as history)
+            Set<Task> existing = TemplateTaskUpdater.currentPassChildren(taskRepository, parentTaskId);
             for (Task t : existing) {
                 taskRepository.cancelTaskByIdentifier(t.getIdentifier());
             }
@@ -1592,8 +1620,7 @@ public class FormRecyclerFormActivity extends TemplateHostActivity
 
     private void checkAllComplete() {
         appExecutors.diskIO().execute(() -> {
-            String planId = PreferencesUtil.getInstance().getCurrentPlanId();
-            Set<Task> childTasks = taskRepository.getTasksByParentId(parentTaskId, planId);
+            Set<Task> childTasks = TemplateTaskUpdater.currentPassChildren(taskRepository, parentTaskId);
 
             boolean allChildrenDone = !childTasks.isEmpty() && childTasks.stream()
                     .allMatch(t -> Constants.BusinessStatus.COMPLETE
@@ -1617,6 +1644,17 @@ public class FormRecyclerFormActivity extends TemplateHostActivity
         appExecutors.diskIO().execute(() -> {
             Task parentTask = taskRepository.getTaskByIdentifier(parentTaskId);
             if (parentTask != null) {
+                // For limit-based parent tasks, completion is driven solely by the parent-form
+                // save path (persistForm → TemplateTaskUpdater). Child tasks finishing must NOT
+                // advance or complete the parent here, otherwise a pass would be consumed or
+                // completed without a parent-form save. Leave it untouched.
+                if (TemplateTaskUpdater.hasLimitCounter(parentTask)) {
+                    Timber.tag("FormRecyclerForm").i(
+                            "onAllComplete: parent task %s is limit-based (limitCounter=%d); "
+                                    + "completion is driven by the parent-form save, skipping",
+                            parentTaskId, parentTask.getDetails().getLimitCounter());
+                    return;
+                }
                 parentTask.setBusinessStatus(Constants.BusinessStatus.COMPLETE);
                 parentTask.setStatus(Task.TaskStatus.COMPLETED);
                 parentTask.setLastModified(org.joda.time.DateTime.now());
@@ -1627,65 +1665,36 @@ public class FormRecyclerFormActivity extends TemplateHostActivity
 
     /* ------------------------------------------------------------------ save helpers */
 
-    private void saveForm(String json) {
-        Timber.tag("FormSaveInteractor").i("saveForm: entering");
+    /**
+     * Saves a completed form and applies the task rules, synchronously, in that order.
+     * Must be called on the disk thread.
+     *
+     * @param json the completed form JSON
+     * @param mode {@link TemplateTaskUpdater.Mode#CAPTURE} for a new capture,
+     *             {@link TemplateTaskUpdater.Mode#EDIT} to correct {@link #editFormSubmissionId}
+     * @return {@code true} if the event was saved
+     */
+    private boolean persistForm(String json, TemplateTaskUpdater.Mode mode) {
         try {
-            // Delegate to BaseInteractor.saveJsonForm which handles all encounter types
-            new FormSaveInteractor().saveJsonForm(json);
-            Timber.tag("FormSaveInteractor").i("saveForm: saveJsonForm dispatched");
-        } catch (Exception e) {
-            Timber.tag("FormSaveInteractor").e(e, "saveForm: Error saving form");
-        }
-    }
-
-    private void saveChildTaskForm(String json) {
-        Timber.tag("FormSaveInteractor").i("saveChildTaskForm: entering");
-        // FormSaveInteractor.onFormSaved callback handles the task status update.
-        saveForm(json);
-    }
-
-    private void updateParentBusinessStatus(String form1Json) {
-        Timber.tag("FormSaveInteractor").i("updateParentBusinessStatus: businessStatusField=%s, parentTaskId=%s",
-                businessStatusField, parentTaskId);
-
-        String status = null;
-
-        // Try to read from a configured business_status field in the form
-        if (businessStatusField != null) {
-            status = JsonFormUtils.getFieldValue(form1Json, businessStatusField);
-            Timber.tag("FormSaveInteractor").i("updateParentBusinessStatus: extracted status from form=%s", status);
-        }
-
-        // If no explicit status from form, derive it from child task state
-        if (status == null || status.isEmpty() || status.equals(NOT_VISITED) || status.equals(IN_PROGRESS)) {
-            String planId = PreferencesUtil.getInstance().getCurrentPlanId();
-            Set<Task> childTasks = taskRepository.getTasksByParentId(parentTaskId, planId);
-
-            if (childTasks.isEmpty()) {
-                // No children → count was 0 and locked → Complete
-                status = Constants.BusinessStatus.COMPLETE;
-            } else {
-                boolean allChildrenDone = childTasks.stream()
-                        .allMatch(t -> Constants.BusinessStatus.COMPLETE.equals(t.getBusinessStatus()));
-                // Only Complete if ALL children are done; otherwise In Progress
-                status = allChildrenDone
-                        ? Constants.BusinessStatus.COMPLETE
-                        : Constants.BusinessStatus.IN_PROGRESS;
+            JSONObject originalEvent = mode == TemplateTaskUpdater.Mode.EDIT
+                    ? RevealApplication.getInstance().getContext().getEventClientRepository()
+                            .getEventsByFormSubmissionId(editFormSubmissionId)
+                    : null;
+            if (mode == TemplateTaskUpdater.Mode.EDIT && originalEvent == null) {
+                Timber.tag("FormSaveInteractor").e("persistForm: event %s to edit not found",
+                        editFormSubmissionId);
+                return false;
             }
-            Timber.tag("FormSaveInteractor").i("updateParentBusinessStatus: derived status=%s (childTasks=%d)",
-                    status, childTasks.size());
-        }
-
-        Task parentTask = taskRepository.getTaskByIdentifier(parentTaskId);
-        Timber.tag("FormSaveInteractor").i("updateParentBusinessStatus: parentTask found=%b", parentTask != null);
-        if (parentTask != null) {
-            parentTask.setBusinessStatus(status);
-            parentTask.setStatus(Task.TaskStatus.COMPLETED);
-            parentTask.setLastModified(org.joda.time.DateTime.now());
-            parentTask.setSyncStatus(org.smartregister.repository.BaseRepository.TYPE_Unsynced);
-            taskRepository.addOrUpdate(parentTask, false);
-            Timber.tag("FormSaveInteractor").i("updateParentBusinessStatus: parent task %s → %s",
-                    parentTaskId, status);
+            org.smartregister.domain.Event event =
+                    eventSaver.save(new JSONObject(json), originalEvent);
+            if (event == null) {
+                return false;
+            }
+            taskUpdater.onEventSaved(event, mode, json, businessStatusField);
+            return true;
+        } catch (JSONException e) {
+            Timber.tag("FormSaveInteractor").e(e, "persistForm: invalid form JSON");
+            return false;
         }
     }
 
@@ -1725,6 +1734,14 @@ public class FormRecyclerFormActivity extends TemplateHostActivity
         countLabel          = intent.getStringExtra(EXTRA_COUNT_LABEL);
         recyclerHeader      = intent.getStringExtra(EXTRA_RECYCLER_HEADER);
         emptyMessage        = intent.getStringExtra(EXTRA_EMPTY_MESSAGE);
+        editFormSubmissionId = intent.getStringExtra(EXTRA_EDIT_FORM_SUBMISSION_ID);
+        String requestedMode = intent.getStringExtra(EXTRA_SAVE_MODE);
+        saveMode = SAVE_MODE_EDIT.equalsIgnoreCase(requestedMode)
+                && editFormSubmissionId != null
+                ? TemplateTaskUpdater.Mode.EDIT : TemplateTaskUpdater.Mode.CAPTURE;
+        // "Capture details" from the task view starts a blank form. Launches without a mode
+        // (e.g. child forms opened from the recycler) keep pre-filling from the last event.
+        freshCapture = SAVE_MODE_CAPTURE.equalsIgnoreCase(requestedMode);
 
         // Parse gate field keys with per-key values
         // Format: "key1:val1,val2|key2:val3,val4" — pipe separates entries, colon separates key from values
@@ -2119,64 +2136,4 @@ public class FormRecyclerFormActivity extends TemplateHostActivity
         }
     }
 
-    /* ------------------------------------------------------------------ stub interactor */
-
-    /**
-     * Interactor that saves form JSON and updates the child task via the presenter callback.
-     */
-    private class FormSaveInteractor extends BaseInteractor {
-
-        FormSaveInteractor() {
-            super(new org.smartregister.reveal.contract.BaseContract.BasePresenter() {
-                @Override
-                public void onFormSaved(String structureId, String taskID,
-                                        Task.TaskStatus taskStatus, String businessStatus,
-                                        String interventionType) {
-                    // Only update CHILD tasks here (not the parent).
-                    // The parent task status is managed by updateParentBusinessStatus().
-                    TaskRepository repo = RevealApplication.getInstance().getTaskRepository();
-                    if (taskID != null && !taskID.isEmpty()) {
-                        Task task = repo.getTaskByIdentifier(taskID);
-                        if (task != null
-                                && task.getParentTaskId() != null  // only child tasks
-                                && task.getStatus() != Task.TaskStatus.CANCELLED
-                                && task.getStatus() != Task.TaskStatus.ARCHIVED) {
-                            task.setBusinessStatus(businessStatus != null
-                                    ? businessStatus : Constants.BusinessStatus.COMPLETE);
-                            task.setStatus(Task.TaskStatus.COMPLETED);
-                            task.setLastModified(org.joda.time.DateTime.now());
-                            // Only change to Unsynced if already Synced.
-                            // If still Created (never synced to server), keep as Created
-                            // so the server receives it as a new task, not an update.
-                            if (org.smartregister.repository.BaseRepository.TYPE_Synced
-                                .equals(task.getSyncStatus())) {
-                                task.setSyncStatus(
-                                    org.smartregister.repository.BaseRepository.TYPE_Unsynced);
-                            }
-                            repo.addOrUpdate(task, false);
-                            Timber.tag("FormSaveInteractor")
-                                    .i("Child task %s → %s", taskID, businessStatus);
-                        } else {
-                            Timber.tag("FormSaveInteractor")
-                                    .i("Skipping parent task update in callback (taskID=%s)", taskID);
-                        }
-                    }
-                    // Refresh UI and check completion
-                    refreshTaskList();
-                    checkAllComplete();
-                }
-
-                @Override
-                public void onStructureAdded(com.mapbox.geojson.Feature f,
-                                             org.json.JSONArray c, double z) {}
-
-                @Override
-                public void onFormSaveFailure(String et) {
-                    Timber.tag("FormSaveInteractor").e("Save failure: %s", et);
-                }
-
-
-            });
-        }
-    }
 }

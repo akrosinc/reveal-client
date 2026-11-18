@@ -196,6 +196,22 @@ public class ListTasksActivity extends BaseMapActivity implements ListTaskContra
      */
     private List<Task> pendingTasksForSelection;
 
+    /** Save mode chosen on the task view, consumed by the next template form launch. */
+    private String pendingSaveMode;
+    /** Event to correct when {@link #pendingSaveMode} is "edit". */
+    private String pendingEditFormSubmissionId;
+
+    /** Adds and then clears the pending task-view mode, so it only applies to one launch. */
+    private void applyPendingSaveMode(Intent intent) {
+        if (pendingSaveMode != null) {
+            intent.putExtra(FormRecyclerFormActivity.EXTRA_SAVE_MODE, pendingSaveMode);
+            intent.putExtra(FormRecyclerFormActivity.EXTRA_EDIT_FORM_SUBMISSION_ID,
+                    pendingEditFormSubmissionId);
+        }
+        pendingSaveMode = null;
+        pendingEditFormSubmissionId = null;
+    }
+
     /**
      * Activity Result launcher for the task-selection screen. Replaces the legacy
      * startActivityForResult/onActivityResult flow for this interaction.
@@ -206,6 +222,12 @@ public class ListTasksActivity extends BaseMapActivity implements ListTaskContra
                         if (result.getResultCode() == RESULT_OK && result.getData() != null) {
                             String taskIdentifier = result.getData().getStringExtra(
                                     TaskSelectionActivity.EXTRA_SELECTED_TASK_IDENTIFIER);
+                            // "Capture details" / "Edit details" chosen on the task view; applied
+                            // when the template form is opened (openTemplate / openFormJson).
+                            pendingSaveMode = result.getData().getStringExtra(
+                                    FormRecyclerFormActivity.EXTRA_SAVE_MODE);
+                            pendingEditFormSubmissionId = result.getData().getStringExtra(
+                                    FormRecyclerFormActivity.EXTRA_EDIT_FORM_SUBMISSION_ID);
                             Task selected = findPendingTaskByIdentifier(taskIdentifier);
                             if (selected != null && listTaskPresenter != null) {
                                 listTaskPresenter.onTaskSelected(selected);
@@ -907,6 +929,7 @@ public void positionMyLocationAndLayerSwitcher() {
         intent.putExtra(FormRecyclerFormActivity.EXTRA_FORM_NAME, "json.form/" + upperForm);
         intent.putExtra(FormRecyclerFormActivity.EXTRA_PARENT_TASK_ID, feature.getStringProperty(Properties.TASK_IDENTIFIER));
         intent.putExtra(FormRecyclerFormActivity.EXTRA_LOCATION_UUID, feature.id());
+        applyPendingSaveMode(intent);
 
         startActivity(intent);
     }
@@ -926,6 +949,7 @@ public void positionMyLocationAndLayerSwitcher() {
         intent.putExtra(FormRecyclerFormActivity.EXTRA_FORM_JSON, feature.getStringProperty(Properties.FORM_JSON_FOR_TASK));
         intent.putExtra(FormRecyclerFormActivity.EXTRA_PARENT_TASK_ID, feature.getStringProperty(Properties.TASK_IDENTIFIER));
         intent.putExtra(FormRecyclerFormActivity.EXTRA_LOCATION_UUID, feature.id());
+        applyPendingSaveMode(intent);
 
         startActivity(intent);
     }

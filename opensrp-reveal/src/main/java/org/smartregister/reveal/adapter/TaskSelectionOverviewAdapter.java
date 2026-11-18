@@ -29,8 +29,11 @@ import java.util.List;
  *       into the full list of that action's tasks.</li>
  * </ol>
  *
- * <p>Built as a flat list of typed rows (headers, latest-task rows, action cards) so a single
- * {@link RecyclerView} can show both sections.</p>
+ * <p>Between the two, a <b>Completed</b> section lists completed tasks; "Current tasks" shows each
+ * action's most recent task that is not completed. Tapping any task row opens its task view.</p>
+ *
+ * <p>Built as a flat list of typed rows (headers, task rows, action cards) so a single
+ * {@link RecyclerView} can show all sections.</p>
  */
 public class TaskSelectionOverviewAdapter
         extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
@@ -39,26 +42,36 @@ public class TaskSelectionOverviewAdapter
     private static final int TYPE_LATEST = 1;
     private static final int TYPE_ACTION = 2;
 
-    /** Callbacks for the two tap targets on this screen. */
+    /** Callbacks for the tap targets on this screen. */
     public interface Listener {
-        /** A latest-task row in the "Current tasks" section was tapped. */
+        /** A task row in the "Current tasks" or "Completed" section was tapped. */
         void onLatestTaskClick(@NonNull Task task);
 
         /** An action card in the "Actions" section was tapped (drill into its task list). */
         void onActionClick(@NonNull TaskActionGroup group);
     }
 
-    /** One rendered row: a section header, a latest task, or an action card. */
+    /** One rendered row: a section header, a task row (current or completed), or an action card. */
     private static class Row {
         final int type;
         final String headerTitle;
         final TaskActionGroup group;
+        final Task task;
 
         Row(int type, String headerTitle, TaskActionGroup group) {
+            this(type, headerTitle, group, null);
+        }
+
+        Row(int type, String headerTitle, TaskActionGroup group, Task task) {
             this.type = type;
             this.headerTitle = headerTitle;
             this.group = group;
+            this.task = task;
         }
+    }
+
+    private static boolean isCompleted(@Nullable Task task) {
+        return task != null && task.getStatus() == Task.TaskStatus.COMPLETED;
     }
 
     private final Listener listener;
@@ -69,18 +82,38 @@ public class TaskSelectionOverviewAdapter
     }
 
     /**
-     * Rebuilds the flat row list from the grouped tasks. The current-tasks section only includes
-     * groups that actually have a latest task.
+     * Rebuilds the flat row list from the grouped tasks.
+     * <ul>
+     *   <li>Current tasks: each action's most recent task that is not completed.</li>
+     *   <li>Completed: every completed task, newest first per action (hidden when there are none).</li>
+     *   <li>Actions: one card per action.</li>
+     * </ul>
      */
     public void setGroups(@NonNull List<TaskActionGroup> groups, @NonNull String currentTitle,
-                          @NonNull String actionsTitle) {
+                          @NonNull String completedTitle, @NonNull String actionsTitle) {
         rows.clear();
 
         rows.add(new Row(TYPE_HEADER, currentTitle, null));
         for (TaskActionGroup group : groups) {
-            if (group.getLatestTask() != null) {
-                rows.add(new Row(TYPE_LATEST, null, group));
+            for (Task task : group.getTasks()) {
+                if (!isCompleted(task)) {
+                    rows.add(new Row(TYPE_LATEST, null, group, task));
+                    break;
+                }
             }
+        }
+
+        List<Row> completed = new ArrayList<>();
+        for (TaskActionGroup group : groups) {
+            for (Task task : group.getTasks()) {
+                if (isCompleted(task)) {
+                    completed.add(new Row(TYPE_LATEST, null, group, task));
+                }
+            }
+        }
+        if (!completed.isEmpty()) {
+            rows.add(new Row(TYPE_HEADER, completedTitle, null));
+            rows.addAll(completed);
         }
 
         rows.add(new Row(TYPE_HEADER, actionsTitle, null));
@@ -120,7 +153,7 @@ public class TaskSelectionOverviewAdapter
         if (holder instanceof HeaderViewHolder) {
             ((HeaderViewHolder) holder).bind(row.headerTitle);
         } else if (holder instanceof LatestViewHolder) {
-            ((LatestViewHolder) holder).bind(row.group, listener);
+            ((LatestViewHolder) holder).bind(row.group, row.task, listener);
         } else if (holder instanceof ActionViewHolder) {
             ((ActionViewHolder) holder).bind(row.group, listener);
         }
@@ -142,7 +175,7 @@ public class TaskSelectionOverviewAdapter
     }
 
     /** Date the task was created ({@code authoredOn}); shared by the latest + drill-down rows. */
-    static final DateTimeFormatter CREATED_DATE_FORMAT = DateTimeFormat.forPattern("dd MMM yyyy HH:mm");
+    public static final DateTimeFormatter CREATED_DATE_FORMAT = DateTimeFormat.forPattern("dd MMM yyyy HH:mm");
 
     @Nullable
     static String createdDate(@Nullable Task task) {
@@ -180,8 +213,7 @@ public class TaskSelectionOverviewAdapter
             counter = itemView.findViewById(R.id.latest_task_limit_counter);
         }
 
-        void bind(@NonNull TaskActionGroup group, @NonNull Listener listener) {
-            Task task = group.getLatestTask();
+        void bind(@NonNull TaskActionGroup group, @Nullable Task task, @NonNull Listener listener) {
             actionTitle.setText(actionLabel(itemView, group));
 
             if (task != null && task.getBusinessStatus() != null) {

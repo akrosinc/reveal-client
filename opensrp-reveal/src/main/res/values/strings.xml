@@ -79,6 +79,12 @@
     <string name="select_action_tasks_title">%1$s</string>
     <string name="latest_task_label">Latest</string>
     <string name="task_created_format">Created: %1$s</string>
+    <string name="completed_tasks_section_title">Completed</string>
+    <string name="capture_details">Capture details</string>
+    <string name="edit_details">Edit details</string>
+    <string name="task_captures_section_title">Previous captures</string>
+    <string name="task_pass_format">Pass %1$d</string>
+    <string name="task_no_captures">No captures yet</string>
 
 
     <string name="details_sprayed">Sprayable, Sprayed</string>

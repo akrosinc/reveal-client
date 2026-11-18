@@ -1495,6 +1495,39 @@ public class EventClientRepository extends BaseRepository {
         return null;
     }
 
+    /**
+     * All events captured for a task, oldest first (by {@code eventDate}, then {@code dateCreated}).
+     * Ordering is done on the event JSON rather than rowid, because editing an event bumps its rowid.
+     */
+    public List<JSONObject> getEventsByTaskIdentifier(String taskIdentifier) {
+        List<JSONObject> events = new ArrayList<>();
+        if (StringUtils.isBlank(taskIdentifier)) {
+            return events;
+        }
+        Cursor cursor = null;
+        try {
+            cursor = getReadableDatabase().rawQuery("SELECT json FROM "
+                    + eventTable.name()
+                    + " WHERE "
+                    + event_column.taskId.name()
+                    + " = ?", new String[]{taskIdentifier});
+            while (cursor.moveToNext()) {
+                events.add(new JSONObject(cursor.getString(0).replaceAll("'", "")));
+            }
+        } catch (Exception e) {
+            Timber.tag("Reveal Exception").w(e);
+        } finally {
+            if (cursor != null) {
+                cursor.close();
+            }
+        }
+        events.sort((a, b) -> {
+            int cmp = a.optString("eventDate").compareTo(b.optString("eventDate"));
+            return cmp != 0 ? cmp : a.optString("dateCreated").compareTo(b.optString("dateCreated"));
+        });
+        return events;
+    }
+
     public JSONObject getClientByBaseEntityId(String baseEntityId) {
         Cursor cursor = null;
         try {
