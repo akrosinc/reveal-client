@@ -589,7 +589,7 @@ public class TaskRepository extends BaseRepository {
         Cursor cursor = null;
         List<TaskUpdate> taskUpdates = new ArrayList<>();
         try {
-            cursor = getReadableDatabase().rawQuery(String.format("SELECT " + ID + "," + STATUS + "," + BUSINESS_STATUS + "," + SERVER_VERSION + "  FROM %s WHERE %s =?", TASK_TABLE, SYNC_STATUS), new String[]{BaseRepository.TYPE_Unsynced});
+            cursor = getReadableDatabase().rawQuery(String.format("SELECT " + ID + "," + STATUS + "," + BUSINESS_STATUS + "," + SERVER_VERSION + "," + DETAILS + "  FROM %s WHERE %s =?", TASK_TABLE, SYNC_STATUS), new String[]{BaseRepository.TYPE_Unsynced});
             while (cursor.moveToNext()) {
                 taskUpdates.add(readUpdateCursor(cursor));
             }
@@ -629,6 +629,12 @@ public class TaskRepository extends BaseRepository {
         }
         if (cursor.getString(cursor.getColumnIndex(SERVER_VERSION)) != null) {
             taskUpdate.setServerVersion(cursor.getString(cursor.getColumnIndex(SERVER_VERSION)));
+        }
+        // Optional column: deriving classes may run their own query without it.
+        int detailsCol = cursor.getColumnIndex(DETAILS);
+        if (detailsCol >= 0 && !cursor.isNull(detailsCol)) {
+            taskUpdate.setDetails(TaskServiceHelper.taskGson.fromJson(
+                    cursor.getString(detailsCol), Task.Details.class));
         }
         return taskUpdate;
     }

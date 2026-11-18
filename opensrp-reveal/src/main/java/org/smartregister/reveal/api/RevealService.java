@@ -15,7 +15,8 @@ public interface RevealService {
     // Server resolves scope from the user's organization plan assignments (no group needed)
     String SYNC_ASSIGNED_TASK_URL = "/rest/v2/task/sync/assigned";
     String ADD_TASK_URL = "/rest/v2/task/add";
-    String UPDATE_STATUS_URL = "/rest/v2/task/update_status";
+    /** Updates existing tasks: status, business status and details (limitCounter, pass). */
+    String UPDATE_TASK_URL = "/rest/v2/task/update";
 
 
     String MANIFEST_SYNC_URL = "/rest/manifest/";

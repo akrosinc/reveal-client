@@ -13,7 +13,7 @@ import static org.smartregister.family.util.DBConstants.KEY.GENDER;
 import static org.smartregister.family.util.DBConstants.KEY.LAST_NAME;
 import static org.smartregister.reveal.api.RevealService.ADD_TASK_URL;
 import static org.smartregister.reveal.api.RevealService.SYNC_ASSIGNED_TASK_URL;
-import static org.smartregister.reveal.api.RevealService.UPDATE_STATUS_URL;
+import static org.smartregister.reveal.api.RevealService.UPDATE_TASK_URL;
 import static org.smartregister.util.PerformanceMonitoringUtils.addAttribute;
 import static org.smartregister.util.PerformanceMonitoringUtils.clearTraceAttributes;
 import static org.smartregister.util.PerformanceMonitoringUtils.initTrace;
@@ -305,7 +305,7 @@ public class TaskServiceHelper extends BaseHelper {
             Response<String> response = httpAgent.postWithJsonResponse(
                     MessageFormat.format("{0}/{1}",
                             baseUrl,
-                            UPDATE_STATUS_URL),
+                            UPDATE_TASK_URL),
                     jsonPayload);
 
             if (response.isFailure()) {

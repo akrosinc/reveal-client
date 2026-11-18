@@ -18,6 +18,21 @@ public class TaskUpdate {
     @SerializedName("serverVersion")
     private String serverVersion;
 
+    /**
+     * Task details (limitCounter, pass). Sent so the server receives counter decrements and child
+     * pass stamps on tasks that already exist there; without it only status reaches the server.
+     */
+    @SerializedName("details")
+    private Task.Details details;
+
+    public Task.Details getDetails() {
+        return details;
+    }
+
+    public void setDetails(Task.Details details) {
+        this.details = details;
+    }
+
     public String getIdentifier() {
         return identifier;
     }
