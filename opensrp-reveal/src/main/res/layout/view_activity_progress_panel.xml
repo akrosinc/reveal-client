@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Floating panel on the map: ActivityProgress counts per geographic level. Rows are added in
+     code (ActivityProgressPanel). The level dropdown focuses the map on one level; tapping the
+     header collapses or expands the counts. Hidden until there is progress data. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:background="@drawable/bg_activity_progress_panel"
+    android:elevation="6dp"
+    android:minWidth="190dp"
+    android:orientation="vertical"
+    android:padding="8dp"
+    android:visibility="gone">
+
+    <TextView
+        android:id="@+id/activity_progress_header"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingStart="4dp"
+        android:paddingTop="2dp"
+        android:paddingEnd="4dp"
+        android:paddingBottom="4dp"
+        android:text="@string/activity_progress_panel_title"
+        android:textColor="#1C2430"
+        android:textSize="13sp"
+        android:textStyle="bold" />
+
+    <!-- Geographic level selector: the chosen level's progress stays at full opacity, every other
+         feature is drawn almost transparent. -->
+    <Spinner
+        android:id="@+id/activity_progress_level_spinner"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:minHeight="36dp"
+        android:spinnerMode="dropdown" />
+
+    <LinearLayout
+        android:id="@+id/activity_progress_rows"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical" />
+
+</LinearLayout>

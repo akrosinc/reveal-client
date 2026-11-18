@@ -31,6 +31,8 @@ import static org.smartregister.reveal.util.Constants.Intervention.REGISTER_FAMI
 import static org.smartregister.reveal.util.Constants.MDA_ADHERENCE_COMPLETE_COUNT;
 import static org.smartregister.reveal.util.Constants.MDA_DRUG_RECON_COMPLETE_COUNT;
 import static org.smartregister.reveal.util.Constants.MDA_TASK_COUNT;
+import static org.smartregister.reveal.util.Constants.Properties.ACTIVITY_PROGRESS;
+import static org.smartregister.reveal.util.Constants.Properties.PROGRESS_GEOGRAPHIC_LEVEL;
 import static org.smartregister.reveal.util.Constants.Properties.COMPOUND_ID;
 import static org.smartregister.reveal.util.Constants.Properties.FAMILY_MEMBER_NAMES;
 import static org.smartregister.reveal.util.Constants.Properties.FEATURE_SELECT_TASK_BUSINESS_STATUS;
@@ -67,6 +69,8 @@ import org.smartregister.domain.Location;
 import org.smartregister.domain.PlanDefinition;
 import org.smartregister.domain.Task;
 import org.smartregister.repository.TaskRepository;
+import org.smartregister.reveal.model.ActivityProgress;
+import org.smartregister.reveal.model.ActivityProgressState;
 import org.smartregister.reveal.model.StructureDetails;
 import org.smartregister.reveal.model.TaskDetails;
 import timber.log.Timber;
@@ -83,6 +87,18 @@ public class GeoJsonUtils {
     }
 
     public static String getGeoJsonFromStructuresAndTasks(List<Location> structures, Map<String, Set<Task>> tasks, String indexCase, Map<String, StructureDetails> structureNames, PlanDefinition planDefinition) {
+        return getGeoJsonFromStructuresAndTasks(structures, tasks, indexCase, structureNames, planDefinition, null);
+    }
+
+    /**
+     * Builds the map features. When {@code progressByLocation} is not null the polygon fill comes
+     * from the location's {@link ActivityProgress} (feature property {@code taskColor}, read by the
+     * map style) and no longer from the individual tasks: a location with a progress row is
+     * coloured by its state, a location without one gets a transparent fill. The task properties
+     * (identifier, code, form, ...) are still set so a tap can open the task selection.
+     * When it is null the previous task-based colouring is untouched.
+     */
+    public static String getGeoJsonFromStructuresAndTasks(List<Location> structures, Map<String, Set<Task>> tasks, String indexCase, Map<String, StructureDetails> structureNames, PlanDefinition planDefinition, Map<String, ActivityProgress> progressByLocation) {
         for (Location structure : structures) {
             Set<Task> taskSet = tasks.get(structure.getId());
             HashMap<String, String> taskProperties = new HashMap<>();
@@ -106,6 +122,12 @@ public class GeoJsonUtils {
             StateWrapper state = new StateWrapper();
             if (taskSet == null) {
                 handleFamilyRegDoneInOtherPlan(structureNames,taskProperties,structure);
+                if (progressByLocation != null && structure.getProperties() != null) {
+                    // No tasks here, but a progress row may still exist (e.g. synced from the
+                    // server); either way the fill is decided by the progress row alone.
+                    applyActivityProgress(taskProperties, progressByLocation.get(structure.getId()), structure);
+                    structure.getProperties().setCustomProperties(taskProperties);
+                }
                 continue;
             }
             // Number of tasks on this location. A location may now hold many tasks (e.g. an
@@ -205,12 +227,37 @@ public class GeoJsonUtils {
                 taskProperties.put(STRUCTURE_NAME, structureNames.get(structure.getId()).getStructureName());
                 taskProperties.put(FAMILY_MEMBER_NAMES, structureNames.get(structure.getId()).getFamilyMembersNames());
             }
+            if (progressByLocation != null) {
+                applyActivityProgress(taskProperties, progressByLocation.get(structure.getId()), structure);
+            }
             structure.getProperties().setCustomProperties(taskProperties);
 
         }
         String json = gson.toJson(structures);
 
         return json;
+    }
+
+    /**
+     * Sets the polygon fill from the location's progress. The map style already paints a feature
+     * with its {@code taskColor} property when it is non-empty, so no style change is needed. No
+     * progress row means no fill (a fully transparent colour; the outline is still drawn).
+     */
+    private static void applyActivityProgress(Map<String, String> properties, ActivityProgress progress, Location structure) {
+        if (progress != null && progress.getState() != null) {
+            properties.put(TASK_COLOR, progress.getState().getColorHex());
+            properties.put(ACTIVITY_PROGRESS, progress.getState().name());
+        } else {
+            properties.put(TASK_COLOR, ActivityProgressState.NO_FILL_COLOR);
+        }
+
+        // Level used by the progress panel's map focus: the row's level, else the location's own,
+        // else "structure" (structures usually carry no level), matching the repository's rule.
+        String level = progress != null ? progress.getGeographicLevel() : null;
+        if (StringUtils.isBlank(level) && structure.getProperties() != null) {
+            level = structure.getProperties().getGeographicLevel();
+        }
+        properties.put(PROGRESS_GEOGRAPHIC_LEVEL, StringUtils.isBlank(level) ? "structure" : level);
     }
 
     public static String getGeoJsonFromStructuresAndTasksForGdrs(List<Location> structures, Map<String

@@ -70,6 +70,10 @@
     <string name="add_structure_form_save_failure">Error saving add structure form</string>
     <string name="zoom_in_to_select">Zoom in to select a structure</string>
     <string name="select_task_title">Select a task</string>
+    <string name="activity_progress_panel_title">Activity progress</string>
+    <string name="activity_progress_all_levels">All levels</string>
+    <string name="activity_progress_unknown_level">Unknown level</string>
+    <string name="no_task_on_level">No task on the %1$s level at this point</string>
     <string name="task_label_default">Task</string>
     <string name="no_tasks_for_location">No tasks for this location</string>
     <string name="task_limit_counter_format">Remaining: %1$d</string>

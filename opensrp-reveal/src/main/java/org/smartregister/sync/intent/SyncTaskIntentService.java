@@ -2,7 +2,10 @@ package org.smartregister.sync.intent;
 
 import android.content.Intent;
 
+import org.smartregister.reveal.sync.ActivityProgressSyncHelper;
 import org.smartregister.sync.helper.TaskServiceHelper;
+
+import timber.log.Timber;
 
 public class SyncTaskIntentService extends BaseSyncIntentService {
     private static final String TAG = "SyncTaskIntentService";
@@ -25,6 +28,19 @@ public class SyncTaskIntentService extends BaseSyncIntentService {
         }
         super.onHandleIntent(intent);
         taskServiceHelper.syncTasks();
+        syncActivityProgress();
+    }
+
+    /**
+     * ActivityProgress is derived from tasks, so it syncs after the task sync (recompute, push,
+     * then pull). A failure here must not fail the task sync.
+     */
+    private void syncActivityProgress() {
+        try {
+            ActivityProgressSyncHelper.getInstance().sync();
+        } catch (Exception e) {
+            Timber.tag("Reveal Exception").w(e, "Activity progress sync failed");
+        }
     }
 
     /**

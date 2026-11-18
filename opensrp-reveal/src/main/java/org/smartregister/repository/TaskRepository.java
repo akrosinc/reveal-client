@@ -26,6 +26,7 @@ import org.smartregister.domain.Task;
 import org.smartregister.domain.Task.TaskStatus;
 import org.smartregister.domain.TaskUpdate;
 import org.smartregister.p2p.sync.data.JsonData;
+import org.smartregister.reveal.application.RevealApplication;
 import org.smartregister.sync.helper.TaskServiceHelper;
 import org.smartregister.util.DatabaseMigrationUtils;
 import org.smartregister.util.DateUtil;
@@ -251,7 +252,27 @@ public class TaskRepository extends BaseRepository {
                 taskNotesRepository.addOrUpdate(note, task.getIdentifier());
         }
 
+        recomputeActivityProgress(task);
+
         return task;
+    }
+
+    /**
+     * Keeps the location's ActivityProgress row in step with its tasks. Only parent tasks count,
+     * and a task without a location has nothing to update. Failures are swallowed: bookkeeping
+     * must never break a task write.
+     */
+    private void recomputeActivityProgress(Task task) {
+        if (task.getParentTaskId() != null || StringUtils.isBlank(task.getStructureId())) {
+            return;
+        }
+        try {
+            RevealApplication.getInstance().getActivityProgressRepository()
+                    .recomputeLocation(task.getPlanIdentifier(), task.getStructureId());
+        } catch (Exception e) {
+            Timber.tag("Reveal Exception").w(e, "Unable to update activity progress for task %s",
+                    task.getIdentifier());
+        }
     }
 
     public Map<String, Set<Task>> getTasksByPlanAndGroup(String planId, String groupId) {

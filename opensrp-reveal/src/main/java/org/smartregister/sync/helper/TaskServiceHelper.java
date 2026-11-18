@@ -69,6 +69,7 @@ import org.smartregister.reveal.model.LocationProperty;
 import org.smartregister.reveal.model.LocationRequest;
 import org.smartregister.reveal.model.PersonName;
 import org.smartregister.reveal.model.PersonRequest;
+import org.smartregister.reveal.repository.ActivityProgressRepository;
 import org.smartregister.reveal.util.FamilyConstants.TABLE_NAME;
 import org.smartregister.reveal.util.FirebaseLogger;
 import org.smartregister.reveal.util.PreferencesUtil;
@@ -172,7 +173,20 @@ public class TaskServiceHelper extends BaseHelper {
         syncProgress.setSyncEntity(SyncEntity.TASKS);
         syncProgress.setTotalRecords(totalRecords);
 
-        List<Task> tasks = batchFetchTasksFromServer(planDefinitions, groups, new ArrayList<>(), true);
+        // Thousands of pulled tasks would each trigger an ActivityProgress recompute; suppress that
+        // during the pull and recompute everything once afterwards.
+        List<Task> tasks;
+        ActivityProgressRepository.setBulkLoading(true);
+        try {
+            tasks = batchFetchTasksFromServer(planDefinitions, groups, new ArrayList<>(), true);
+        } finally {
+            ActivityProgressRepository.setBulkLoading(false);
+            try {
+                RevealApplication.getInstance().getActivityProgressRepository().recomputeAll();
+            } catch (Exception e) {
+                Timber.tag("Reveal Exception").w(e, "Unable to recompute activity progress after task pull");
+            }
+        }
 
         syncProgress.setPercentageSynced(Utils.calculatePercentage(totalRecords, tasks.size()));
         sendSyncProgressBroadcast(syncProgress, context);

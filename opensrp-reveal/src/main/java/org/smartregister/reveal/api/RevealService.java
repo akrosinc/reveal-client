@@ -18,6 +18,10 @@ public interface RevealService {
     /** Updates existing tasks: status, business status and details (limitCounter, pass). */
     String UPDATE_TASK_URL = "/rest/v2/task/update";
 
+    /** Pushes ActivityProgress rows (upsert by plan and location); returns accepted rows. */
+    String ADD_ACTIVITY_PROGRESS_URL = "/rest/v2/activity-progress/add";
+    /** Pulls ActivityProgress rows scoped by the user's plan assignments. */
+    String SYNC_ACTIVITY_PROGRESS_URL = "/rest/v2/activity-progress/sync";
 
     String MANIFEST_SYNC_URL = "/rest/manifest/";
     String MANIFEST_SEARCH_URL = "/rest/manifest/search";

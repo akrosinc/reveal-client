@@ -299,6 +299,8 @@ public class ListTasksActivity extends BaseMapActivity implements ListTaskContra
 
     private ImageButton filterTasksFab;
 
+    private ActivityProgressPanel activityProgressPanel;
+
     private FrameLayout filterCountLayout;
 
     private TextView filterCountTextView;
@@ -733,6 +735,10 @@ public void positionMyLocationAndLayerSwitcher() {
                 listTaskPresenter.searchTasks(s.toString().trim());
             }
         });
+        // Floating ActivityProgress panel (counts per geographic level + level focus). Absent on
+        // layouts that do not include it (e.g. Thailand); the panel then does nothing.
+        activityProgressPanel = new ActivityProgressPanel(findViewById(R.id.activity_progress_panel));
+
         filterTasksFab = findViewById(R.id.filter_tasks_fab);
         filterCountLayout = findViewById(R.id.filter_tasks_count_layout);
         filterCountTextView = findViewById(R.id.filter_tasks_count);
@@ -1023,6 +1029,12 @@ public void positionMyLocationAndLayerSwitcher() {
             return;
         }
 
+        // Counts per geographic level follow every map refresh (also after a form save).
+        if (activityProgressPanel != null) {
+            activityProgressPanel.setMap(mMapboxMap);
+            activityProgressPanel.refresh();
+        }
+
         // 4. Update style layers inside getStyle callback
         mMapboxMap.getStyle(style -> {
             if (!style.isFullyLoaded()) return;
@@ -1073,6 +1085,9 @@ public void positionMyLocationAndLayerSwitcher() {
                     } else {
                         drawBoundary(style, operationalArea);
                     }
+                    // One centred label for the whole operational area (not per part/tile).
+                    addOrUpdateLabelLayer(style, "operational-area-label-source",
+                            "operational-area-label-layer", java.util.Collections.singletonList(operationalArea));
 
                     if (parentLocations != null && !parentLocations.isEmpty()) {
                         Map<String, List<Feature>> featureCollectionMapFromMultiPolygonList = revealMapHelper.getFeatureCollectionMapFromMultiPolygonList(parentLocations);
@@ -1109,6 +1124,9 @@ public void positionMyLocationAndLayerSwitcher() {
                                     }
                                 }
 
+                                // Boundaries are drawn without labels: the polygons were split per
+                                // multipolygon part, so labelling them gives duplicates, and polygon
+                                // labels are placed per tile rather than once in the middle.
                                 drawParentBoundaryFromFeatureCollectionWithColor(
                                         style,
                                         parentLevelFeatureCollection,
@@ -1116,8 +1134,11 @@ public void positionMyLocationAndLayerSwitcher() {
                                         "parent-layer-" + level,
                                         layerBelow,
                                         colorResIds[counter % colorResIds.length],
-                                        showLabel
+                                        false
                                 );
+                                if (showLabel) {
+                                    addOrUpdateParentLabelLayer(style, level, parentLocations);
+                                }
                             }
                             counter++;
                         }
@@ -1612,6 +1633,11 @@ public void focusOnUserLocation(boolean focusOnUserLocation) {
     }
 
     @Override
+    public String getFocusedGeographicLevel() {
+        return activityProgressPanel == null ? null : activityProgressPanel.getFocusedLevel();
+    }
+
+    @Override
     public void displayTaskSelectionDialog(List<Task> tasks, String locationName) {
         if (tasks == null || tasks.isEmpty()) {
             return;
@@ -1940,7 +1966,7 @@ private class RefreshGeowidgetReceiver extends BroadcastReceiver {
                 "operational-area-layer",
                 Color.YELLOW,
                 getResources().getDimension(R.dimen.operational_area_boundary_width_thick),
-                org.smartregister.reveal.util.Constants.Map.NAME_PROPERTY,
+                null,
                 null
         );
     }
@@ -1964,6 +1990,140 @@ private class RefreshGeowidgetReceiver extends BroadcastReceiver {
         );
     }
 
+    /**
+     * Draws one label per parent location of the given level, from a point source. The point sits
+     * inside the largest part of the location, so a multipolygon gets a single label.
+     */
+    private void addOrUpdateParentLabelLayer(@NonNull Style style, @NonNull String level,
+                                             @NonNull List<Feature> parentLocations) {
+        List<Feature> labelPoints = new ArrayList<>();
+        for (Feature parent : parentLocations) {
+            if (parent == null || parent.properties() == null
+                    || !parent.properties().has("geographicLevel")
+                    || !level.equals(parent.properties().get("geographicLevel").getAsString())
+                    || !parent.properties().has(org.smartregister.reveal.util.Constants.Map.NAME_PROPERTY)
+                    || !parent.properties().has(org.smartregister.reveal.util.Constants.Map.NAME_PROPERTY)) {
+                continue;
+            }
+            labelPoints.add(parent);
+        }
+        addOrUpdateLabelLayer(style, "parent-label-source-" + level,
+                "parent-layer-" + level + "-label", labelPoints);
+    }
+
+    /**
+     * Draws one label per feature from a point source. The point sits inside the largest part of
+     * the feature, so a multipolygon gets a single label, centred, instead of one per tile/part.
+     */
+    private void addOrUpdateLabelLayer(@NonNull Style style, @NonNull String sourceId,
+                                       @NonNull String layerId, @NonNull List<Feature> features) {
+        List<Feature> points = new ArrayList<>();
+        for (Feature feature : features) {
+            if (feature == null || feature.properties() == null
+                    || !feature.properties().has(org.smartregister.reveal.util.Constants.Map.NAME_PROPERTY)) {
+                continue;
+            }
+            Point point = labelPointFor(feature.geometry());
+            if (point == null) {
+                continue;
+            }
+            Feature labelFeature = Feature.fromGeometry(point);
+            labelFeature.addStringProperty(org.smartregister.reveal.util.Constants.Map.NAME_PROPERTY,
+                    feature.properties().get(org.smartregister.reveal.util.Constants.Map.NAME_PROPERTY).getAsString());
+            points.add(labelFeature);
+        }
+        FeatureCollection labels = FeatureCollection.fromFeatures(points);
+
+        GeoJsonSource source = style.getSourceAs(sourceId);
+        if (source == null) {
+            style.addSource(new GeoJsonSource(sourceId, labels));
+        } else {
+            source.setGeoJson(labels);
+        }
+
+        if (style.getLayer(layerId) == null) {
+            SymbolLayer symbolLayer = new SymbolLayer(layerId, sourceId);
+            symbolLayer.setProperties(
+                    textField(com.mapbox.mapboxsdk.style.expressions.Expression.get(org.smartregister.reveal.util.Constants.Map.NAME_PROPERTY)),
+                    textColor(Color.WHITE),
+                    textSize(12f),
+                    textAnchor(com.mapbox.mapboxsdk.style.layers.Property.TEXT_ANCHOR_CENTER),
+                    textJustify(com.mapbox.mapboxsdk.style.layers.Property.TEXT_JUSTIFY_CENTER),
+                    textIgnorePlacement(true),
+                    textAllowOverlap(true)
+            );
+            style.addLayer(symbolLayer);
+        }
+    }
+
+    /** A point inside the largest part (by bounding box) of the multipolygon, near its middle. */
+    @Nullable
+    private static Point labelPointFor(@Nullable com.mapbox.geojson.Geometry geometry) {
+        List<Polygon> parts;
+        if (geometry instanceof MultiPolygon) {
+            parts = ((MultiPolygon) geometry).polygons();
+        } else if (geometry instanceof Polygon) {
+            parts = java.util.Collections.singletonList((Polygon) geometry);
+        } else {
+            return null;
+        }
+        Polygon largest = null;
+        double largestArea = -1;
+        for (Polygon part : parts) {
+            List<Point> ring = part.outer() == null ? null : part.outer().coordinates();
+            if (ring == null || ring.isEmpty()) {
+                continue;
+            }
+            double[] b = bounds(ring);
+            double area = (b[2] - b[0]) * (b[3] - b[1]);
+            if (area > largestArea) {
+                largestArea = area;
+                largest = part;
+            }
+        }
+        if (largest == null) {
+            return null;
+        }
+        List<Point> ring = largest.outer().coordinates();
+        double[] b = bounds(ring);
+        Point center = Point.fromLngLat((b[0] + b[2]) / 2, (b[1] + b[3]) / 2);
+        if (com.mapbox.turf.TurfJoins.inside(center, largest)) {
+            return center;
+        }
+        // Concave shape: the bounding box centre falls outside. Try the vertex average, then
+        // a point on the middle latitude line between the first crossings.
+        double sumLng = 0;
+        double sumLat = 0;
+        for (Point p : ring) {
+            sumLng += p.longitude();
+            sumLat += p.latitude();
+        }
+        Point average = Point.fromLngLat(sumLng / ring.size(), sumLat / ring.size());
+        if (com.mapbox.turf.TurfJoins.inside(average, largest)) {
+            return average;
+        }
+        for (int i = 1; i < 10; i++) {
+            Point probe = Point.fromLngLat(b[0] + (b[2] - b[0]) * i / 10, (b[1] + b[3]) / 2);
+            if (com.mapbox.turf.TurfJoins.inside(probe, largest)) {
+                return probe;
+            }
+        }
+        return ring.get(0);
+    }
+
+    /** {minLng, minLat, maxLng, maxLat} */
+    private static double[] bounds(@NonNull List<Point> points) {
+        double minLng = Double.MAX_VALUE, minLat = Double.MAX_VALUE;
+        double maxLng = -Double.MAX_VALUE, maxLat = -Double.MAX_VALUE;
+        for (Point p : points) {
+            minLng = Math.min(minLng, p.longitude());
+            maxLng = Math.max(maxLng, p.longitude());
+            minLat = Math.min(minLat, p.latitude());
+            maxLat = Math.max(maxLat, p.latitude());
+        }
+        return new double[]{minLng, minLat, maxLng, maxLat};
+    }
+
     private void drawNeighbouringBoundary(Style style, List<Feature> operationalArea) {
         addOrUpdateBoundaryLayers(
                 style,
@@ -1972,9 +2132,11 @@ private class RefreshGeowidgetReceiver extends BroadcastReceiver {
                 "neighbouring-area-layer",
                 Color.WHITE,
                 getResources().getDimension(R.dimen.adjacent_operational_area_boundary_width),
-                org.smartregister.reveal.util.Constants.Map.NAME_PROPERTY,
+                null,
                 null
         );
+        addOrUpdateLabelLayer(style, "neighbouring-area-label-source",
+                "neighbouring-area-label-layer", operationalArea);
     }
 
     private void drawIRSLiteOABoundaryLayer(Style style, Feature operationalArea) {

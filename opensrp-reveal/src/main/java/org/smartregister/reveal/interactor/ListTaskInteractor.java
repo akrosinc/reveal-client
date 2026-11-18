@@ -98,6 +98,7 @@ import org.smartregister.reveal.BuildConfig;
 import org.smartregister.reveal.R;
 import org.smartregister.reveal.application.RevealApplication;
 import org.smartregister.reveal.contract.ListTaskContract;
+import org.smartregister.reveal.model.ActivityProgress;
 import org.smartregister.reveal.model.CardDetails;
 import org.smartregister.reveal.model.FamilyCardDetails;
 import org.smartregister.reveal.model.IRSVerificationCardDetails;
@@ -635,8 +636,21 @@ public class ListTaskInteractor extends BaseInteractor {
                                     .getGeoJsonFromStructuresAndTasksForGdrs(structures, tasks, indexCase, structureNames,taskCounts, isAHouseholdByStructureList);
                             featureCollection.put(GeoJSON.FEATURES, new JSONArray(features));
                         } else {
+                            // The polygon fill comes from ActivityProgress (one row per location
+                            // for this plan), not from the individual tasks. Rows are kept current
+                            // on every task write; the first time (no rows yet, e.g. an upgraded
+                            // install) they are built once from the tasks already on the device.
+                            org.smartregister.reveal.repository.ActivityProgressRepository progressRepository =
+                                    revealApplication.getActivityProgressRepository();
+                            Map<String, ActivityProgress> progressByLocation = progressRepository.getByPlan(plan);
+                            if (progressByLocation.isEmpty()) {
+                                progressRepository.recomputeAll();
+                                progressByLocation = progressRepository.getByPlan(plan);
+                            }
+                            Timber.tag("TaskRender").d("fetchLocationsWithParents plan=%s progressRows=%d",
+                                    plan, progressByLocation.size());
                            features = GeoJsonUtils
-                                    .getGeoJsonFromStructuresAndTasks(structures, tasks, indexCase, structureNames,planDefinitionById);
+                                    .getGeoJsonFromStructuresAndTasks(structures, tasks, indexCase, structureNames,planDefinitionById, progressByLocation);
                             featureCollection.put(GeoJSON.FEATURES, new JSONArray(features));
                         }
 

@@ -97,6 +97,8 @@ public class RevealApplication extends DrishtiApplication
 
     private org.smartregister.reveal.repository.IntentDataRepository intentDataRepository;
 
+    private org.smartregister.reveal.repository.ActivityProgressRepository activityProgressRepository;
+
     private Map<String, Object> serverConfigs;
 
     private static CommonFtsObject commonFtsObject;
@@ -474,6 +476,13 @@ public class RevealApplication extends DrishtiApplication
             intentDataRepository = new org.smartregister.reveal.repository.IntentDataRepository();
         }
         return intentDataRepository;
+    }
+
+    public org.smartregister.reveal.repository.ActivityProgressRepository getActivityProgressRepository() {
+        if (activityProgressRepository == null) {
+            activityProgressRepository = new org.smartregister.reveal.repository.ActivityProgressRepository();
+        }
+        return activityProgressRepository;
     }
 
     @NonNull

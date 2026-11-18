@@ -89,6 +89,10 @@ public interface ListTaskContract {
          */
         void displayTaskSelectionDialog(java.util.List<Task> tasks, String locationName);
 
+        /** Geographic level focused in the activity progress panel, or null for all levels. */
+        @androidx.annotation.Nullable
+        String getFocusedGeographicLevel();
+
         void setNumberOfFilters(int numberOfFilters);
 
         void setSearchPhrase(String searchPhrase);

@@ -77,16 +77,33 @@
                 android:layout_gravity="bottom|start"
                 android:orientation="vertical">
 
-                <android.widget.ImageButton
-                    android:id="@+id/btn_add_structure"
-                    android:layout_width="@dimen/my_location_button_dimen"
-                    android:layout_height="@dimen/my_location_button_dimen"
-                    android:layout_margin="@dimen/my_location_btn_margin"
-                    android:background="@drawable/circle_button_black_border"
-                    android:contentDescription="@string/add_structure"
-                    android:padding="10dp"
-                    android:src="@drawable/ic_add"
-                    android:textColor="@color/white" />
+                <!-- One row: add-structure button on the left, ActivityProgress panel on the right,
+                     both aligned to the bottom of the row. -->
+                <android.widget.FrameLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content">
+
+                    <android.widget.ImageButton
+                        android:id="@+id/btn_add_structure"
+                        android:layout_width="@dimen/my_location_button_dimen"
+                        android:layout_height="@dimen/my_location_button_dimen"
+                        android:layout_gravity="bottom|start"
+                        android:layout_margin="@dimen/my_location_btn_margin"
+                        android:background="@drawable/circle_button_black_border"
+                        android:contentDescription="@string/add_structure"
+                        android:padding="10dp"
+                        android:src="@drawable/ic_add"
+                        android:textColor="@color/white" />
+
+                    <include
+                        android:id="@+id/activity_progress_panel"
+                        layout="@layout/view_activity_progress_panel"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="bottom|end"
+                        android:layout_margin="@dimen/my_location_btn_margin" />
+
+                </android.widget.FrameLayout>
 
 
                 <include

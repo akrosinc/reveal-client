@@ -395,6 +395,8 @@ public class ListTaskPresenter implements ListTaskContract.Presenter, PasswordRe
             Feature upperLevelFeature = queryClickedPolygonFeature(mapboxMap, point);
             if (upperLevelFeature != null && getTaskCount(upperLevelFeature) > 0) {
                 onUpperLevelFeatureSelected(upperLevelFeature);
+            } else if (StringUtils.isNotBlank(listTaskView.getFocusedGeographicLevel())) {
+                notifyNoTaskOnFocusedLevel();
             } else {
                 listTaskView.displayToast(R.string.zoom_in_to_select);
             }
@@ -414,12 +416,22 @@ public class ListTaskPresenter implements ListTaskContract.Presenter, PasswordRe
                     context.getString(R.string.reveal_layer_polygons), context.getString(R.string.reveal_layer_points));
             Timber.d("Selected structure after increasing click area: " + features.size());
             if (features.size() == 1) {
-                onFeatureSelected(features.get(0), isLongclick);
+                Feature picked = pickFeature(features);
+                if (picked != null) {
+                    onFeatureSelected(picked, isLongclick);
+                } else {
+                    notifyNoTaskOnFocusedLevel();
+                }
             } else {
                 Timber.d("Not Selected structure after increasing click area: " + features.size());
             }
         } else {
-            onFeatureSelected(features.get(0), isLongclick);
+            Feature picked = pickFeature(features);
+            if (picked != null) {
+                onFeatureSelected(picked, isLongclick);
+            } else {
+                notifyNoTaskOnFocusedLevel();
+            }
             if (features.size() > 1) {
                 Timber.w("Selected more than 1 structure: " + features.size());
             }
@@ -465,7 +477,36 @@ public class ListTaskPresenter implements ListTaskContract.Presenter, PasswordRe
             features = mapboxMap.queryRenderedFeatures(clickArea,
                     context.getString(R.string.reveal_layer_polygons));
         }
-        return features.isEmpty() ? null : features.get(0);
+        return pickFeature(features);
+    }
+
+    /**
+     * Picks the clicked feature. When a geographic level is focused in the activity progress panel,
+     * a feature of that level wins over overlapping features of other levels (e.g. a district
+     * polygon under a catchment). Otherwise the first feature is used.
+     */
+    private Feature pickFeature(List<Feature> features) {
+        if (features == null || features.isEmpty()) {
+            return null;
+        }
+        String focusedLevel = listTaskView.getFocusedGeographicLevel();
+        if (StringUtils.isNotBlank(focusedLevel)) {
+            // Strict: only a feature of the focused level can be selected.
+            for (Feature candidate : features) {
+                if (focusedLevel.equals(getPropertyValue(candidate, Properties.PROGRESS_GEOGRAPHIC_LEVEL))) {
+                    return candidate;
+                }
+            }
+            return null;
+        }
+        return features.get(0);
+    }
+
+    /** Tells the user nothing at the tapped point belongs to the focused geographic level. */
+    private void notifyNoTaskOnFocusedLevel() {
+        String level = listTaskView.getFocusedGeographicLevel();
+        listTaskView.displayNotification(listTaskView.getContext()
+                .getString(R.string.no_task_on_level, level));
     }
 
     /**

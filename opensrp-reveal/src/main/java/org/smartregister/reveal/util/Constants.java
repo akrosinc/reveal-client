@@ -245,6 +245,14 @@ public interface Constants {
         public static String FORM_VERSION = "form_version";
         public static String TASK_CODE_LIST = "task_code_list";
         public static String TASK_COUNT = "taskCount";
+        /** Feature property holding the location's ActivityProgressState name (NOT_STARTED, ...). */
+        public static String ACTIVITY_PROGRESS = "activityProgress";
+        /**
+         * Feature property holding the location's geographic level as used by the progress panel
+         * (the progress row's level, else the location's own level, else "structure"). The map's
+         * level focus filters on it.
+         */
+        public static String PROGRESS_GEOGRAPHIC_LEVEL = "progressGeographicLevel";
         public static String FAMILY_MEMBER_NAMES = "family_member_names";
         public static String PLAN_IDENTIFIER = "planIdentifier";
         public static String LOCATION_STATUS = "status";
