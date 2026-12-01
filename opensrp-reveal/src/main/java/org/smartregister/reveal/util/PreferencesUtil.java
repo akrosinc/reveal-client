@@ -7,6 +7,7 @@ import static org.smartregister.reveal.util.Constants.Preferences.CURRENT_OPERAT
 import static org.smartregister.reveal.util.Constants.Preferences.CURRENT_OPERATIONAL_AREA_ID;
 import static org.smartregister.reveal.util.Constants.Preferences.CURRENT_PLAN;
 import static org.smartregister.reveal.util.Constants.Preferences.CURRENT_PLAN_ID;
+import static org.smartregister.reveal.util.Constants.Preferences.CURRENT_HIERARCHY_ID;
 import static org.smartregister.reveal.util.Constants.Preferences.CURRENT_PLAN_TARGET_LEVEL;
 import static org.smartregister.reveal.util.Constants.Preferences.CURRENT_PROVINCE;
 import static org.smartregister.reveal.util.Constants.Preferences.FACILITY_LEVEL;
@@ -120,6 +121,14 @@ public class PreferencesUtil {
 
     public String getCurrentPlanId() {
         return allSharedPreferences.getPreference(CURRENT_PLAN_ID);
+    }
+
+    public void setCurrentHierarchyId(String hierarchyId) {
+        allSharedPreferences.savePreference(CURRENT_HIERARCHY_ID, hierarchyId);
+    }
+
+    public String getCurrentHierarchyId() {
+        return allSharedPreferences.getPreference(CURRENT_HIERARCHY_ID);
     }
 
     public String getPreferenceValue(String key) {

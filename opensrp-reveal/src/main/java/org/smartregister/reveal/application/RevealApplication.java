@@ -294,6 +294,9 @@ public class RevealApplication extends DrishtiApplication
         intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP);
         intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK);
         getApplicationContext().startActivity(intent);
+        try {
+            org.smartregister.util.SyncUtils.setAllEntityNotSynced();
+        } catch (Exception ignored) {}
         context.userService().logoutSession();
     }
 

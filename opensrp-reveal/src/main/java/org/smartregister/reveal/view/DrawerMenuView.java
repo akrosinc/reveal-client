@@ -46,18 +46,19 @@ import org.smartregister.reveal.R;
 import org.smartregister.reveal.application.RevealApplication;
 import org.smartregister.reveal.contract.BaseDrawerContract;
 import org.smartregister.reveal.interactor.BaseDrawerInteractor;
+import org.smartregister.reveal.p2p.ui.P2pTransportSelectActivity;
 import org.smartregister.reveal.presenter.BaseDrawerPresenter;
 import org.smartregister.reveal.util.AlertDialogUtils;
 import org.smartregister.reveal.util.Constants.Tags;
 import org.smartregister.reveal.util.Country;
 import org.smartregister.reveal.util.PreferencesUtil;
+import org.smartregister.util.SyncUtils;
 import org.smartregister.util.NetworkUtils;
 import org.smartregister.util.Utils;
 import timber.log.Timber;
 
 /** Created by samuelgithengi on 3/21/19. */
-public class DrawerMenuView implements View.OnClickListener, BaseDrawerContract.View
-{
+public class DrawerMenuView implements View.OnClickListener, BaseDrawerContract.View {
 
   private TextView planTextView;
   private TextView operationalAreaTextView;
@@ -131,10 +132,9 @@ public class DrawerMenuView implements View.OnClickListener, BaseDrawerContract.
               @Override
               public void onGlobalLayout() {
                 headerView.getViewTreeObserver().removeOnGlobalLayoutListener(this);
-                int minimumOperatorMargin =
-                    getContext().getResources().getDimensionPixelSize(R.dimen.operator_top_margin);
-                int screenHeightPixels =
-                    getContext().getResources().getDisplayMetrics().heightPixels;
+                int minimumOperatorMargin = getContext().getResources()
+                    .getDimensionPixelSize(R.dimen.operator_top_margin);
+                int screenHeightPixels = getContext().getResources().getDisplayMetrics().heightPixels;
                 // if content of hamburger menu is bigger than screen; scroll content
                 if (screenHeightPixels < headerView.getHeight() + minimumOperatorMargin) {
                   headerView.setLayoutParams(
@@ -142,9 +142,8 @@ public class DrawerMenuView implements View.OnClickListener, BaseDrawerContract.
                           LinearLayout.LayoutParams.MATCH_PARENT,
                           LinearLayout.LayoutParams.MATCH_PARENT));
                   View operator = headerView.findViewById(R.id.operator_label);
-                  ConstraintLayout.LayoutParams params =
-                      (ConstraintLayout.LayoutParams) operator.getLayoutParams();
-                  params.height = ConstraintLayout.LayoutParams.WRAP_CONTENT;
+                  android.view.ViewGroup.LayoutParams params = operator.getLayoutParams();
+                  params.height = android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
                   operator.setLayoutParams(params);
                 } else { // content of hamburger menu fits on screen; set menu height to screen
                          // height
@@ -161,24 +160,21 @@ public class DrawerMenuView implements View.OnClickListener, BaseDrawerContract.
 
     try {
       String manifestVersion = getManifestVersion();
-      String appVersion =
-          getContext().getString(R.string.app_version, Utils.getVersion(getContext()));
-      String appVersionText =
-          appVersion
-              + (manifestVersion == null
-                  ? ""
-                  : getContext()
-                      .getString(
-                          R.string.manifest_version_parenthesis_placeholder, manifestVersion));
+      String appVersion = getContext().getString(R.string.app_version, Utils.getVersion(getContext()));
+      String appVersionText = appVersion
+          + (manifestVersion == null
+              ? ""
+              : getContext()
+                  .getString(
+                      R.string.manifest_version_parenthesis_placeholder, manifestVersion));
       ((TextView) headerView.findViewById(R.id.application_version)).setText(appVersionText);
     } catch (PackageManager.NameNotFoundException e) {
       Timber.tag("Reveal Exception").w(e);
     }
 
     if (getBuildCountry() != Country.THAILAND && getBuildCountry() != Country.THAILAND_EN) {
-      String buildDate =
-          new SimpleDateFormat("dd/MM/yyyy", Locale.getDefault())
-              .format(new Date(BuildConfig.BUILD_TIMESTAMP));
+      String buildDate = new SimpleDateFormat("dd/MM/yyyy", Locale.getDefault())
+          .format(new Date(BuildConfig.BUILD_TIMESTAMP));
       ((TextView) headerView.findViewById(R.id.application_updated))
           .setText(getContext().getString(R.string.app_updated, buildDate));
     }
@@ -214,6 +210,7 @@ public class DrawerMenuView implements View.OnClickListener, BaseDrawerContract.
       if (getBuildCountry() != Country.MALI) {
         p2pSyncTextView.setVisibility(View.VISIBLE);
         p2pSyncTextView.setOnClickListener(this);
+        updateP2pSyncButtonState();
       }
 
       if (getBuildCountry() != Country.UW && getBuildCountry() != Country.VL_ZM) {
@@ -271,8 +268,7 @@ public class DrawerMenuView implements View.OnClickListener, BaseDrawerContract.
           @Override
           public boolean onLongClick(View v) {
             Toast.makeText(getContext(), R.string.export_db_notification, Toast.LENGTH_LONG).show();
-            String currentTimeStamp =
-                new SimpleDateFormat("yyyy-MM-dd-HHmmss", Locale.ENGLISH).format(new Date());
+            String currentTimeStamp = new SimpleDateFormat("yyyy-MM-dd-HHmmss", Locale.ENGLISH).format(new Date());
             Utils.copyDatabase(DBNAME, COPYDBNAME + "-" + currentTimeStamp + ".db", getContext());
             return false;
           }
@@ -349,41 +345,226 @@ public class DrawerMenuView implements View.OnClickListener, BaseDrawerContract.
 
   @Override
   public void lockNavigationDrawerForSelection(int title, int message) {
-    //        AlertDialogUtils.displayNotification(getContext(), title, message);
+    // AlertDialogUtils.displayNotification(getContext(), title, message);
     mDrawerLayout.openDrawer(GravityCompat.START);
     mDrawerLayout.setDrawerLockMode(DrawerLayout.LOCK_MODE_LOCKED_OPEN);
   }
 
   @Override
   public void unlockNavigationDrawer() {
-    if (mDrawerLayout.getDrawerLockMode(GravityCompat.START)
-        == DrawerLayout.LOCK_MODE_LOCKED_OPEN) {
+    if (mDrawerLayout.getDrawerLockMode(GravityCompat.START) == DrawerLayout.LOCK_MODE_LOCKED_OPEN) {
       mDrawerLayout.closeDrawer(GravityCompat.START);
       mDrawerLayout.setDrawerLockMode(DrawerLayout.LOCK_MODE_UNLOCKED);
     }
   }
 
+  private static class AreaNode {
+    String name;
+    ArrayList<String> path; // null for groups, non-null for selectable leaves
+    List<AreaNode> children = new ArrayList<>();
+    boolean expanded = false;
+    int depth;
+  }
+
+  private AreaNode parseAreaNode(org.json.JSONObject o, int depth, ArrayList<String> parentPath) {
+    String name = o.optString("name", o.optString("label", ""));
+    AreaNode n = new AreaNode();
+    n.name = name;
+    n.depth = depth;
+    ArrayList<String> myPath = new ArrayList<>(parentPath);
+    if (!name.isEmpty()) {
+      myPath.add(name);
+    }
+    JSONArray kids = o.optJSONArray("nodes");
+    if (kids == null || kids.length() == 0) {
+      n.path = myPath;
+    } else {
+      for (int i = 0; i < kids.length(); i++) {
+        org.json.JSONObject child = kids.optJSONObject(i);
+        if (child != null) {
+          n.children.add(parseAreaNode(child, depth + 1, myPath));
+        }
+      }
+    }
+    return n;
+  }
+
+  private void expandInitialHierarchy(List<AreaNode> nodes, List<String> selectedPath) {
+    if (nodes == null || nodes.isEmpty()) return;
+    if (nodes.size() == 1 && nodes.get(0).path == null) {
+      nodes.get(0).expanded = true;
+      expandInitialHierarchy(nodes.get(0).children, selectedPath);
+    }
+    if (selectedPath != null) {
+      for (AreaNode n : nodes) {
+        if (n.path == null && selectedPath.contains(n.name)) {
+          n.expanded = true;
+          expandInitialHierarchy(n.children, selectedPath);
+        }
+      }
+    }
+  }
+
+  private void flattenAreaNodes(List<AreaNode> nodes, List<AreaNode> out) {
+    for (AreaNode n : nodes) {
+      out.add(n);
+      if (n.expanded) {
+        flattenAreaNodes(n.children, out);
+      }
+    }
+  }
+
+  private int dp(int v) {
+    return Math.round(v * getContext().getResources().getDisplayMetrics().density);
+  }
+
+  private void showPopupBelow(
+      final androidx.appcompat.widget.ListPopupWindow popup,
+      final View anchor,
+      final int maxHeight) {
+    showPopupBelow(popup, anchor, maxHeight, true);
+  }
+
+  private void showPopupBelow(
+      final androidx.appcompat.widget.ListPopupWindow popup,
+      final View anchor,
+      final int maxHeight,
+      final boolean allowScroll) {
+    final int minHeight = dp(160);
+    final int bottomMargin = dp(48);
+    int screenH = getContext().getResources().getDisplayMetrics().heightPixels;
+
+    int[] loc = new int[2];
+    anchor.getLocationOnScreen(loc);
+    int spaceBelow = screenH - (loc[1] + anchor.getHeight()) - bottomMargin;
+
+    if (allowScroll && spaceBelow < minHeight) {
+      final int need = minHeight - spaceBelow;
+      android.view.ViewParent parent = anchor.getParent();
+      android.widget.ScrollView sv = null;
+      while (parent != null) {
+        if (parent instanceof android.widget.ScrollView) {
+          sv = (android.widget.ScrollView) parent;
+          break;
+        }
+        parent = parent.getParent();
+      }
+      if (sv != null) {
+        int prevScrollY = sv.getScrollY();
+        sv.scrollBy(0, need);
+        if (sv.getScrollY() != prevScrollY) {
+          anchor.post(() -> showPopupBelow(popup, anchor, maxHeight, false));
+          return;
+        }
+      }
+    }
+
+    if (spaceBelow >= dp(120)) {
+      popup.setHeight(Math.min(maxHeight, spaceBelow));
+    } else {
+      popup.setHeight(androidx.appcompat.widget.ListPopupWindow.WRAP_CONTENT);
+    }
+    popup.show();
+  }
+
   @Override
   public void showOperationalAreaSelector(Pair<String, ArrayList<String>> locationHierarchy) {
     try {
-      TreeViewDialog treeViewDialog =
-          new TreeViewDialog(
-              getContext(),
-              R.style.AppTheme_WideDialog,
-              new JSONArray(locationHierarchy.first),
-              locationHierarchy.second,
-              locationHierarchy.second);
+      JSONArray treeArray = new JSONArray(locationHierarchy.first);
+      final List<AreaNode> roots = new ArrayList<>();
+      for (int i = 0; i < treeArray.length(); i++) {
+        org.json.JSONObject obj = treeArray.optJSONObject(i);
+        if (obj != null) {
+          roots.add(parseAreaNode(obj, 0, new ArrayList<>()));
+        }
+      }
+      if (roots.isEmpty()) {
+        return;
+      }
 
-      treeViewDialog.setCancelable(true);
-      treeViewDialog.setCanceledOnTouchOutside(true);
-      treeViewDialog.setOnDismissListener(
-          new DialogInterface.OnDismissListener() {
-            @Override
-            public void onDismiss(DialogInterface dialog) {
-              presenter.onOperationalAreaSelectorClicked(treeViewDialog.getName());
-            }
-          });
-      treeViewDialog.show();
+      expandInitialHierarchy(roots, locationHierarchy.second);
+
+      final List<AreaNode> visible = new ArrayList<>();
+      flattenAreaNodes(roots, visible);
+
+      final androidx.appcompat.widget.ListPopupWindow popup =
+          new androidx.appcompat.widget.ListPopupWindow(getContext());
+
+      final android.widget.BaseAdapter adapter = new android.widget.BaseAdapter() {
+        @Override
+        public int getCount() {
+          return visible.size();
+        }
+
+        @Override
+        public Object getItem(int position) {
+          return visible.get(position);
+        }
+
+        @Override
+        public long getItemId(int position) {
+          return position;
+        }
+
+        @Override
+        public View getView(int position, View convertView, android.view.ViewGroup parent) {
+          View v = convertView != null
+              ? convertView
+              : android.view.LayoutInflater.from(getContext()).inflate(R.layout.item_area_row, parent, false);
+          AreaNode n = visible.get(position);
+          boolean isGroup = n.path == null;
+
+          TextView text = v.findViewById(R.id.row_text);
+          android.widget.ImageView icon = v.findViewById(R.id.row_icon);
+
+          v.setPadding(dp(12 + n.depth * 18), v.getPaddingTop(), v.getPaddingRight(), v.getPaddingBottom());
+          text.setText(n.name);
+
+          if (isGroup) {
+            text.setTextSize(14f);
+            text.setTypeface(null, android.graphics.Typeface.BOLD);
+            text.setTextColor(0xFF1B2A38);
+            icon.setVisibility(View.VISIBLE);
+            icon.setImageResource(R.drawable.ic_chevron);
+            icon.setRotation(n.expanded ? 90f : 0f);
+            v.setBackgroundColor(n.depth == 0 ? 0xFFF1F5FA : 0x00000000);
+          } else {
+            text.setTextSize(14f);
+            text.setTypeface(null, android.graphics.Typeface.NORMAL);
+            text.setTextColor(0xFF212121);
+            icon.setVisibility(View.VISIBLE);
+            icon.setImageResource(R.drawable.ic_health_center);
+            icon.setRotation(0f);
+            v.setBackgroundColor(0x00000000);
+          }
+          return v;
+        }
+      };
+
+      popup.setAdapter(adapter);
+      popup.setAnchorView(operationalAreaTextView);
+      popup.setModal(true);
+      popup.setBackgroundDrawable(androidx.core.content.ContextCompat.getDrawable(getContext(), R.drawable.bg_popup));
+      popup.setInputMethodMode(android.widget.PopupWindow.INPUT_METHOD_NOT_NEEDED);
+      if (operationalAreaTextView.getWidth() > 0) {
+        popup.setWidth(operationalAreaTextView.getWidth());
+      }
+
+      popup.setOnItemClickListener((parent, view, position, id) -> {
+        if (position < 0 || position >= visible.size()) return;
+        AreaNode n = visible.get(position);
+        if (n.path != null) {
+          popup.dismiss();
+          presenter.onOperationalAreaSelectorClicked(n.path);
+        } else {
+          n.expanded = !n.expanded;
+          visible.clear();
+          flattenAreaNodes(roots, visible);
+          adapter.notifyDataSetChanged();
+        }
+      });
+
+      showPopupBelow(popup, operationalAreaTextView, dp(320));
     } catch (JSONException e) {
       Timber.tag("Reveal Exception").w(e);
     }
@@ -391,8 +572,8 @@ public class DrawerMenuView implements View.OnClickListener, BaseDrawerContract.
 
   @Override
   public void showPlanSelector(List<String> campaigns, String entireTreeString) {
-    Optional<PlanDefinition> defaultPlanIdOptional =
-        planDefinitionRepository.findAllPlanDefinitions().stream().findAny();
+    Optional<PlanDefinition> defaultPlanIdOptional = planDefinitionRepository.findAllPlanDefinitions().stream()
+        .findAny();// need to investigate findany
     if (campaigns.isEmpty() && !defaultPlanIdOptional.isPresent()) {
       displayNotification(R.string.no_active_plans_found, R.string.no_active_plans_found);
       return;
@@ -403,23 +584,43 @@ public class DrawerMenuView implements View.OnClickListener, BaseDrawerContract.
       return;
     }
     try {
-      TreeViewDialog treeViewDialog =
-          new TreeViewDialog(
-              getContext(),
-              R.style.AppTheme_WideDialog,
-              new JSONArray(entireTreeString),
-              new ArrayList<>(campaigns),
-              new ArrayList<>(campaigns));
-      treeViewDialog.show();
-      treeViewDialog.setCanceledOnTouchOutside(true);
-      treeViewDialog.setOnDismissListener(
-          new DialogInterface.OnDismissListener() {
-            @Override
-            public void onDismiss(DialogInterface dialog) {
-              presenter.onPlanSelectorClicked(treeViewDialog.getValue(), treeViewDialog.getName());
-            }
-          });
-      treeViewDialog.show();
+      JSONArray plansArray = new JSONArray(entireTreeString);
+      List<String> planNames = new ArrayList<>();
+      List<String> planIds = new ArrayList<>();
+      for (int i = 0; i < plansArray.length(); i++) {
+        org.json.JSONObject obj = plansArray.optJSONObject(i);
+        if (obj == null) continue;
+        String key = obj.optString("key", "");
+        String name = obj.optString("name", "");
+        if (!key.isEmpty() && !name.isEmpty()) {
+          planIds.add(key);
+          planNames.add(name);
+        }
+      }
+      if (planNames.isEmpty()) {
+        return;
+      }
+
+      androidx.appcompat.widget.ListPopupWindow popup = new androidx.appcompat.widget.ListPopupWindow(getContext());
+      popup.setAnchorView(planTextView);
+      popup.setModal(true);
+      popup.setBackgroundDrawable(androidx.core.content.ContextCompat.getDrawable(getContext(), R.drawable.bg_popup));
+      if (planTextView.getWidth() > 0) {
+        popup.setWidth(planTextView.getWidth());
+      }
+      popup.setAdapter(new android.widget.ArrayAdapter<>(
+          getContext(), android.R.layout.simple_list_item_1, planNames));
+      popup.setOnItemClickListener((parent, view, position, id) -> {
+        popup.dismiss();
+        if (position >= 0 && position < planIds.size()) {
+          ArrayList<String> valueList = new ArrayList<>();
+          valueList.add(planIds.get(position));
+          ArrayList<String> nameList = new ArrayList<>();
+          nameList.add(planNames.get(position));
+          presenter.onPlanSelectorClicked(valueList, nameList);
+        }
+      });
+      showPopupBelow(popup, planTextView, dp(240));
     } catch (JSONException e) {
       Timber.tag("Reveal Exception").w(e);
     }
@@ -448,11 +649,16 @@ public class DrawerMenuView implements View.OnClickListener, BaseDrawerContract.
 
   @Override
   public void onClick(View v) {
-    if (v.getId() == R.id.operational_area_selector) presenter.onShowOperationalAreaSelector();
-    else if (v.getId() == R.id.plan_selector) presenter.onShowPlanSelector();
-    else if (v.getId() == R.id.logout_button) RevealApplication.getInstance().logoutCurrentUser();
-    else if (v.getId() == R.id.btn_navMenu_p2pSyncBtn) startP2PActivity();
-    else if (v.getId() == R.id.btn_hdss_index_cases) startIndexCaseActivity();
+    if (v.getId() == R.id.operational_area_selector)
+      presenter.onShowOperationalAreaSelector();
+    else if (v.getId() == R.id.plan_selector)
+      presenter.onShowPlanSelector();
+    else if (v.getId() == R.id.logout_button)
+      RevealApplication.getInstance().logoutCurrentUser();
+    else if (v.getId() == R.id.btn_navMenu_p2pSyncBtn)
+      startP2PActivity();
+    else if (v.getId() == R.id.btn_hdss_index_cases)
+      startIndexCaseActivity();
     else if (v.getId() == R.id.btn_hdss_household_index_cases) {
       startHouseholdIndexCaseActivity();
     } else if (v.getId() == R.id.btn_navMenu_summaryForms) {
@@ -466,19 +672,21 @@ public class DrawerMenuView implements View.OnClickListener, BaseDrawerContract.
           PreferencesUtil.getInstance()
               .getInterventionTypeForPlan(PreferencesUtil.getInstance().getCurrentPlanId()))) {
         AlertDialogUtils.displayNotification(
-            v.getContext(), R.string.action_not_available,                                                                                                                              R.string.action_not_available_message);
+            v.getContext(), R.string.action_not_available, R.string.action_not_available_message);
         return;
       }
 
       startOtherFormsActivity();
-    } else if (v.getId() == R.id.btn_navMenu_offline_maps) presenter.onShowOfflineMaps();
-    else if (v.getId() == R.id.btn_navMenu_filled_forms) presenter.onShowFilledForms();
-//    else if (v.getId() == R.id.sync_button) {
-//      resetProgressIndicators();
-//      toggleProgressBarView(true);
-//      org.smartregister.reveal.util.Utils.startImmediateSync();
-//      closeDrawerLayout();
-//    }
+    } else if (v.getId() == R.id.btn_navMenu_offline_maps)
+      presenter.onShowOfflineMaps();
+    else if (v.getId() == R.id.btn_navMenu_filled_forms)
+      presenter.onShowFilledForms();
+    // else if (v.getId() == R.id.sync_button) {
+    // resetProgressIndicators();
+    // toggleProgressBarView(true);
+    // org.smartregister.reveal.util.Utils.startImmediateSync();
+    // closeDrawerLayout();
+    // }
     else if (v.getId() == R.id.sync_button) {
       Context context = getContext();
 
@@ -487,14 +695,14 @@ public class DrawerMenuView implements View.OnClickListener, BaseDrawerContract.
       if (allSharedPreferences.fetchIsSyncInProgress()) {
         Toast.makeText(context, "Sync is already in progress", Toast.LENGTH_SHORT).show();
       } else {
-        // Toggle the progress bar view
+        // Reset stale 100% flags and show animated sync progress
+        resetProgressIndicators();
         toggleProgressBarView(true);
 
         org.smartregister.reveal.util.Utils.startImmediateSync();
         closeDrawerLayout();
       }
-    }
-    else if (v.getId() == R.id.btn_link_dashboard) {
+    } else if (v.getId() == R.id.btn_link_dashboard) {
       String dashboardURL = getBaseUrl().replace("api", "reveal");
       getContext().startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(dashboardURL)));
     }
@@ -508,10 +716,30 @@ public class DrawerMenuView implements View.OnClickListener, BaseDrawerContract.
   @Override
   public void onResume() {
     presenter.onViewResumed();
+    updateP2pSyncButtonState();
+  }
+
+  private boolean isServerSyncInProgress() {
+    boolean inProgress = RevealApplication.getInstance().getContext().allSharedPreferences().fetchIsSyncInProgress();
+    ProgressBar progressBar = this.activity.getActivity() != null
+        ? this.activity.getActivity().findViewById(R.id.sync_progress_bar)
+        : null;
+    boolean barVisible = progressBar != null && progressBar.getVisibility() == View.VISIBLE;
+    int totalSyncProgress = SyncUtils.getTotalSyncProgress();
+    return inProgress || barVisible || totalSyncProgress < 100;
+  }
+
+  private void updateP2pSyncButtonState() {
+    if (p2pSyncTextView == null) return;
+    p2pSyncTextView.setAlpha(isServerSyncInProgress() ? 0.45f : 1.0f);
   }
 
   private void startP2PActivity() {
-    getContext().startActivity(new Intent(getContext(), LocationPickerActivity.class));
+    if (isServerSyncInProgress()) {
+      Toast.makeText(getContext(), "Please wait, let sync complete", Toast.LENGTH_SHORT).show();
+      return;
+    }
+    getContext().startActivity(new Intent(getContext(), P2pTransportSelectActivity.class));
   }
 
   private void startIndexCaseActivity() {
@@ -540,7 +768,8 @@ public class DrawerMenuView implements View.OnClickListener, BaseDrawerContract.
     TextView progressLabel = this.activity.getActivity().findViewById(R.id.sync_progress_bar_label);
     TextView syncButton = this.activity.getActivity().findViewById(R.id.sync_button);
     TextView syncBadge = this.activity.getActivity().findViewById(R.id.sync_label);
-    if (progressBar == null || syncBadge == null) return;
+    if (progressBar == null || syncBadge == null)
+      return;
     if (syncing
         && NetworkUtils
             .isNetworkAvailable()) { // only hide the sync button when there is internet connection
@@ -548,45 +777,56 @@ public class DrawerMenuView implements View.OnClickListener, BaseDrawerContract.
       progressLabel.setVisibility(View.VISIBLE);
       syncButton.setVisibility(View.INVISIBLE);
       syncBadge.setVisibility(View.INVISIBLE);
+      setPendingBarsIndeterminate(true);
     } else {
       progressBar.setVisibility(View.INVISIBLE);
       progressLabel.setVisibility(View.INVISIBLE);
       syncButton.setVisibility(View.VISIBLE);
       syncBadge.setVisibility(View.VISIBLE);
+      setPendingBarsIndeterminate(false);
+    }
+    updateP2pSyncButtonState();
+  }
+
+  private void setPendingBarsIndeterminate(boolean active) {
+    android.app.Activity act = this.activity.getActivity();
+    if (act == null) return;
+    int[] barIds = new int[]{
+        R.id.location_sync_progress_bar,
+        R.id.plan_sync_progress_bar,
+        R.id.task_sync_progress_bar,
+        R.id.event_sync_progress_bar,
+        R.id.hdss_sync_progress_bar
+    };
+    for (int id : barIds) {
+      ProgressBar bar = act.findViewById(id);
+      if (bar != null) {
+        bar.setIndeterminate(active && bar.getProgress() < 100);
+      }
     }
   }
 
   private void resetProgressIndicators() {
     setAllEntityNotSynced();
 
-    ProgressIndicatorView totalProgressIndicatorView =
-        this.activity.getActivity().findViewById(R.id.overall_sync_progress_view);
-    TextView locationsSyncLabel =
-        this.activity.getActivity().findViewById(R.id.location_sync_progress_bar_label);
-    ProgressBar locationSyncProgressBar =
-        this.activity.getActivity().findViewById(R.id.location_sync_progress_bar);
+    ProgressIndicatorView totalProgressIndicatorView = this.activity.getActivity()
+        .findViewById(R.id.overall_sync_progress_view);
+    TextView locationsSyncLabel = this.activity.getActivity().findViewById(R.id.location_sync_progress_bar_label);
+    ProgressBar locationSyncProgressBar = this.activity.getActivity().findViewById(R.id.location_sync_progress_bar);
 
-    TextView taskSyncLabel =
-        this.activity.getActivity().findViewById(R.id.task_sync_progress_bar_label);
-    ProgressBar taskSyncProgressBar =
-        this.activity.getActivity().findViewById(R.id.task_sync_progress_bar);
+    TextView taskSyncLabel = this.activity.getActivity().findViewById(R.id.task_sync_progress_bar_label);
+    ProgressBar taskSyncProgressBar = this.activity.getActivity().findViewById(R.id.task_sync_progress_bar);
 
-    TextView planSyncLabel =
-        this.activity.getActivity().findViewById(R.id.plan_sync_progress_bar_label);
-    ProgressBar planSyncProgressBar =
-        this.activity.getActivity().findViewById(R.id.plan_sync_progress_bar);
+    TextView planSyncLabel = this.activity.getActivity().findViewById(R.id.plan_sync_progress_bar_label);
+    ProgressBar planSyncProgressBar = this.activity.getActivity().findViewById(R.id.plan_sync_progress_bar);
 
-    TextView eventSyncLabel =
-        this.activity.getActivity().findViewById(R.id.event_sync_progress_bar_label);
-    ProgressBar eventSyncProgressBar =
-        this.activity.getActivity().findViewById(R.id.event_sync_progress_bar);
+    TextView eventSyncLabel = this.activity.getActivity().findViewById(R.id.event_sync_progress_bar_label);
+    ProgressBar eventSyncProgressBar = this.activity.getActivity().findViewById(R.id.event_sync_progress_bar);
 
     if ("TRUE".equals(preferencesUtil.isGdrsPlan())) {
 
-      TextView hdssSyncLabel =
-          this.activity.getActivity().findViewById(R.id.hdss_sync_progress_bar_label);
-      ProgressBar hdssSyncProgressBar =
-          this.activity.getActivity().findViewById(R.id.hdss_sync_progress_bar);
+      TextView hdssSyncLabel = this.activity.getActivity().findViewById(R.id.hdss_sync_progress_bar_label);
+      ProgressBar hdssSyncProgressBar = this.activity.getActivity().findViewById(R.id.hdss_sync_progress_bar);
 
       hdssSyncLabel.setText(
           String.format(

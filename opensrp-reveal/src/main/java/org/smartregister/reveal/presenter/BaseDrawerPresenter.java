@@ -15,6 +15,7 @@ import static org.smartregister.reveal.util.Constants.UseContextCode.INTERVENTIO
 import android.app.Activity;
 import android.content.Intent;
 import android.text.TextUtils;
+import android.util.Log;
 import android.view.View;
 import android.widget.TextView;
 
@@ -194,12 +195,22 @@ public class BaseDrawerPresenter implements BaseDrawerContract.Presenter {
         }
         PlanDefinition currentPlan = revealApplication.getPlanDefinitionRepository()
                 .findPlanDefinitionById(prefsUtil.getCurrentPlanId());
+        if (currentPlan != null && currentPlan.getUseContext() != null) {
+            for (PlanDefinition.UseContext useContext : currentPlan.getUseContext()) {
+                if ("locationHierarchy".equalsIgnoreCase(useContext.getCode())) {
+                    prefsUtil.setCurrentHierarchyId(useContext.getValueCodableConcept());
+                    break;
+                }
+            }
+        }
         String targetGeographicLevel = currentPlan.getTargetGeographicLevel();
         List<String> hierarchyGeographicLevels = currentPlan.getHierarchyGeographicLevels();
         Pair<String, ArrayList<String>> locationHierarchy = locationHelper.extractLocationHierarchy(hierarchyGeographicLevels,
                 targetGeographicLevel);
         if (locationHierarchy == null) {//try to evict location hierachy in cache
-            revealApplication.getContext().anmLocationController().evict();
+            // Original code:
+            // revealApplication.getContext().anmLocationController().evict();
+            locationHelper.evictLocationTree(prefsUtil.getCurrentHierarchyId());
             locationHierarchy = locationHelper.extractLocationHierarchy(hierarchyGeographicLevels, targetGeographicLevel);
         }
         if (locationHierarchy != null) {
@@ -207,8 +218,9 @@ public class BaseDrawerPresenter implements BaseDrawerContract.Presenter {
         } else {
             view.displayNotification(R.string.error_fetching_location_hierarchy_title,
                     R.string.error_fetching_location_hierarchy);
-            revealApplication.getContext().userService()
-                    .forceRemoteLogin(revealApplication.getContext().allSharedPreferences().fetchRegisteredANM());
+            // Original code:
+            // revealApplication.getContext().userService()
+            //         .forceRemoteLogin(revealApplication.getContext().allSharedPreferences().fetchRegisteredANM());
         }
 
     }
@@ -296,17 +308,38 @@ public class BaseDrawerPresenter implements BaseDrawerContract.Presenter {
         prefsUtil.setCurrentPlanId(value.get(0));
         PlanDefinition planDefinition = revealApplication.getPlanDefinitionRepository()
                 .findPlanDefinitionById(value.get(0));
-        List<String> planGeographicLevels = planDefinition.getHierarchyGeographicLevels();
-        prefsUtil.setCurrentPlanTargetLevel(planDefinition.getTargetGeographicLevel());
-        if ("structure".equals(planDefinition.getTargetGeographicLevel())) {
-            prefsUtil.setCurrentFacilityLevel(
-                    planGeographicLevels.get(planGeographicLevels.indexOf("structure") - 2));
+        String hierarchyId = null;
+        if (planDefinition != null && planDefinition.getUseContext() != null) {
+            for (PlanDefinition.UseContext useContext : planDefinition.getUseContext()) {
+                if ("locationHierarchy".equalsIgnoreCase(useContext.getCode())) {
+                    hierarchyId = useContext.getValueCodableConcept();
+                    break;
+                }
+            }
+        }
+        prefsUtil.setCurrentHierarchyId(hierarchyId);
+        List<String> planGeographicLevels = planDefinition != null ? planDefinition.getHierarchyGeographicLevels() : null;
+        if (planDefinition != null) {
+            prefsUtil.setCurrentPlanTargetLevel(planDefinition.getTargetGeographicLevel());
+            if ("structure".equals(planDefinition.getTargetGeographicLevel()) && planGeographicLevels != null) {
+                // Original code:
+                // prefsUtil.setCurrentFacilityLevel(
+                //         planGeographicLevels.get(planGeographicLevels.indexOf("structure") - 2));
+                int structureIndex = planGeographicLevels.indexOf("structure");
+                if (structureIndex >= 2) {
+                    prefsUtil.setCurrentFacilityLevel(planGeographicLevels.get(structureIndex - 2));
+                } else if (structureIndex >= 1) {
+                    prefsUtil.setCurrentFacilityLevel(planGeographicLevels.get(structureIndex - 1));
+                }
+            }
         }
 
         List<String> collect = planDefinition.getActions().stream().map(Action::getTitle).collect(Collectors.toList());
         prefsUtil.setIsGdrsPlan("FALSE");
         if (collect.contains(Constants.Action.RCD) || collect.contains(INDEX_CASE)  || collect.contains(SECONDARY_INDEX_CASE) || collect.contains(SCREENING)) {
-            Intent createDB = new Intent(view.getContext(), HdssSyncIntentService.class);
+            Intent createDB = new
+
+                    Intent(view.getContext(), HdssSyncIntentService.class);
             view.getContext().getApplicationContext().startService(createDB);
             prefsUtil.setIsGdrsPlan("TRUE");
         }
@@ -379,7 +412,7 @@ public class BaseDrawerPresenter implements BaseDrawerContract.Presenter {
     public boolean isPlanAndOperationalAreaSelected() {
         String planId = prefsUtil.getCurrentPlanId();
         String operationalArea = prefsUtil.getCurrentOperationalArea();
-
+        Log.d("TestFrag", "planId=" + planId + ", operationalArea=" + operationalArea);
         return StringUtils.isNotBlank(planId) && StringUtils.isNotBlank(operationalArea);
 
     }
@@ -415,12 +448,19 @@ public class BaseDrawerPresenter implements BaseDrawerContract.Presenter {
                 syncLabel.setTextColor(ContextCompat.getColor(activity, R.color.alert_urgent_red));
                 syncLabel.setBackground(ContextCompat.getDrawable(activity, R.drawable.rounded_border_alert_red));
             }
+            TextView p2pBtn = headerView.findViewById(R.id.btn_navMenu_p2pSyncBtn);
+            if (p2pBtn != null) {
+                boolean inProgress = RevealApplication.getInstance().getContext().allSharedPreferences().fetchIsSyncInProgress();
+                boolean ready = !inProgress && totalSyncProgress == 100;
+                p2pBtn.setAlpha(ready ? 1.0f : 0.45f);
+            }
         }
     }
 
     @Override
     public void onShowFilledForms() {
         if (drawerActivity.getActivity() != null) {
+            Log.d("SYNC_TRACE","Inside onShowFilledForms");
             drawerActivity.getActivity()
                     .startActivity(new Intent(drawerActivity.getActivity(), EventRegisterActivity.class));
         }

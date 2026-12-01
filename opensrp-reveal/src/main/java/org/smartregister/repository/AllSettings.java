@@ -1,5 +1,6 @@
 package org.smartregister.repository;
 
+import org.apache.commons.lang3.StringUtils;
 import org.smartregister.domain.Setting;
 
 import java.util.List;
@@ -50,6 +51,16 @@ public class AllSettings {
     }
 
     public void saveANMLocation(String anmLocation) {
+        // Original code:
+        // settingsRepository.updateSetting(ANM_LOCATION, anmLocation);
+        saveANMLocation(null, anmLocation);
+    }
+
+    public void saveANMLocation(String hierarchyId, String anmLocation) {
+        if (StringUtils.isNotBlank(hierarchyId)) {
+            settingsRepository.updateSetting(ANM_LOCATION + "_" + hierarchyId, anmLocation);
+        }
+        // Always persist to default key as fallback for backward compatibility
         settingsRepository.updateSetting(ANM_LOCATION, anmLocation);
     }
 
@@ -58,6 +69,18 @@ public class AllSettings {
     }
 
     public String fetchANMLocation() {
+        // Original code:
+        // return settingsRepository.querySetting(ANM_LOCATION, "");
+        return fetchANMLocation(null);
+    }
+
+    public String fetchANMLocation(String hierarchyId) {
+        if (StringUtils.isNotBlank(hierarchyId)) {
+            String hierarchyLocation = settingsRepository.querySetting(ANM_LOCATION + "_" + hierarchyId, "");
+            if (StringUtils.isNotBlank(hierarchyLocation)) {
+                return hierarchyLocation;
+            }
+        }
         return settingsRepository.querySetting(ANM_LOCATION, "");
     }
 

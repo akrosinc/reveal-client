@@ -180,6 +180,7 @@ public interface Constants {
         public static String HIGHEST_LEVEL = "HIGHEST_LEVEL";
         public static String CURRENT_PLAN = "CURRENT_PLAN";
         public static String CURRENT_PLAN_ID = "CURRENT_PLAN_ID";
+        public static String CURRENT_HIERARCHY_ID = "CURRENT_HIERARCHY_ID";
         public static String FACILITY_LEVEL = "FACILITY_LEVEL";
         public static String IS_GDRS_PLAN = "IS_GDRS_PLAN";
         public static String CURRENT_OPERATIONAL_AREA = "CURRENT_OPERATIONAL_AREA";

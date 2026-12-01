@@ -61,6 +61,8 @@ import static org.smartregister.reveal.util.Utils.getPropertyValue;
 import static org.smartregister.util.JsonFormUtils.getJSONArray;
 import static org.smartregister.util.JsonFormUtils.getString;
 
+import android.util.Log;
+
 import com.mapbox.geojson.Feature;
 
 import java.util.ArrayList;
@@ -534,6 +536,9 @@ public class ListTaskInteractor extends BaseInteractor {
                             PreferencesUtil.getInstance().getCurrentPlanId());
 
                         if ("TRUE".equals(sharedPreferences.getPreference(IS_GDRS_PLAN))) {
+                            Log.d("SYNC_TRACE_RVL", "if IS_GDRS_PLAN=" + IS_GDRS_PLAN);
+
+
                             tasks = taskRepository.getTasksByPlanAndGroupForGdrs(plan, operationalAreaLocation.getId());
 
                             List<String> structureIds = tasks.values().stream().flatMap(Collection::stream).map(Task::getForEntity).collect(Collectors.toList());
@@ -541,6 +546,8 @@ public class ListTaskInteractor extends BaseInteractor {
 
 
                         } else {
+                            Log.d("SYNC_TRACE_RVL", "else IS_GDRS_PLAN=" + IS_GDRS_PLAN);
+
                             tasks = taskRepository
                                     .getTasksByPlanAndGroup(plan, operationalAreaLocation.getId());
                         }

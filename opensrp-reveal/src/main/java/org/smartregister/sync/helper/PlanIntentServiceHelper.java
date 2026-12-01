@@ -12,6 +12,8 @@ import static org.smartregister.util.PerformanceMonitoringUtils.startTrace;
 import static org.smartregister.util.PerformanceMonitoringUtils.stopTrace;
 
 import android.content.Context;
+import android.util.Log;
+
 import com.google.firebase.perf.metrics.Trace;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
@@ -101,9 +103,13 @@ public class PlanIntentServiceHelper extends BaseHelper {
         try {
             long serverVersion = 0;
             try {
+                Log.d("SYNC_TRACE_RVL", "Plan sync trying" + System.currentTimeMillis());
+
                 serverVersion = Long.parseLong(allSharedPreferences.getPreference(PLAN_LAST_SYNC_DATE));
             } catch (NumberFormatException e) {
                 Timber.tag("Reveal Exception").w(e, "EXCEPTION %s", e.toString());
+                Log.d("SYNC_TRACE_RVL", "Plan sync failed" + System.currentTimeMillis());
+
             }
             if (serverVersion > 0) {
                 serverVersion += 1;
@@ -111,35 +117,41 @@ public class PlanIntentServiceHelper extends BaseHelper {
             // fetch and save plans
             Long maxServerVersion = 0l;
 
+
             String organizationIds = allSharedPreferences.getPreference(AllConstants.ORGANIZATION_IDS);
-            try {
-                String baseUrl = CoreLibrary.getInstance().context().configuration().dristhiBaseURL();
-                if (baseUrl.endsWith("/")) {
-                    baseUrl = baseUrl.substring(0, baseUrl.length() - 1);
-                }
-                Response<String> resp = getHttpAgent().fetch(baseUrl + RevealService.USER_ASSIGNMENT_URL);
-                if (resp != null && !resp.isFailure() && StringUtils.isNotBlank(resp.payload())) {
-                    UserAssignmentDTO userAssignment = gson.fromJson(resp.payload(), UserAssignmentDTO.class);
-                    if (userAssignment != null && userAssignment.getOrganizationIds() != null && !userAssignment.getOrganizationIds().isEmpty()) {
-                        String refreshedOrgIds = StringUtils.join(userAssignment.getOrganizationIds(), ",");
-                        if (!refreshedOrgIds.equals(organizationIds)) {
-                            serverVersion = 0;
-                            allSharedPreferences.savePreference(PLAN_LAST_SYNC_DATE, "0");
-                            organizationIds = refreshedOrgIds;
-                            allSharedPreferences.savePreference(AllConstants.ORGANIZATION_IDS, organizationIds);
+            if (returnCount) {
+                try {
+                    String baseUrl = CoreLibrary.getInstance().context().configuration().dristhiBaseURL();
+                    if (baseUrl.endsWith("/")) {
+                        baseUrl = baseUrl.substring(0, baseUrl.length() - 1);
+                    }
+                    Response<String> resp = getHttpAgent().fetch(baseUrl + RevealService.USER_ASSIGNMENT_URL);
+                    if (resp != null && !resp.isFailure() && StringUtils.isNotBlank(resp.payload())) {
+                        UserAssignmentDTO userAssignment = gson.fromJson(resp.payload(), UserAssignmentDTO.class);
+                        if (userAssignment != null && userAssignment.getOrganizationIds() != null && !userAssignment.getOrganizationIds().isEmpty()) {
+                            String refreshedOrgIds = StringUtils.join(userAssignment.getOrganizationIds(), ",");
+                            if (!refreshedOrgIds.equals(organizationIds)) {
+                                serverVersion = 0;
+                                allSharedPreferences.savePreference(PLAN_LAST_SYNC_DATE, "0");
+                                organizationIds = refreshedOrgIds;
+                                allSharedPreferences.savePreference(AllConstants.ORGANIZATION_IDS, organizationIds);
+                            }
                         }
                     }
+                } catch (Exception ex) {
+                    Log.d("SYNC_TRACE_RVL", "Plan sync failed" + System.currentTimeMillis());
+
+                    Timber.tag("Reveal Exception").w(ex, "Failed to refresh organization IDs from user-assignment");
                 }
-            } catch (Exception ex) {
-                Timber.tag("Reveal Exception").w(ex, "Failed to refresh organization IDs from user-assignment");
             }
 
-            if (planDefinitionRepository.findAllPlanDefinitions().size() < 2 && serverVersion > 0) {
+            if (returnCount && planDefinitionRepository.findAllPlanDefinitions().size() < 2 && serverVersion > 0) {
                 serverVersion = 0;
                 allSharedPreferences.savePreference(PLAN_LAST_SYNC_DATE, "0");
             }
 
             startPlanTrace(FETCH);
+            Log.d("SYNC_TRACE_RVL", "[SERVER_SYNC_PLAN] Requesting plans with serverVersion=" + serverVersion);
 
             String plansResponse = fetchPlans(Arrays.asList(organizationIds.split(",")), serverVersion, returnCount);
             List<PlanDefinition> plans = gson.fromJson(plansResponse, new TypeToken<List<PlanDefinition>>() {
@@ -157,13 +169,16 @@ public class PlanIntentServiceHelper extends BaseHelper {
             // update most recent server version
             if (!Utils.isEmptyCollection(plans)) {
                 batchFetchCount = plans.size();
-                allSharedPreferences.savePreference(PLAN_LAST_SYNC_DATE,
-                        String.valueOf(getPlanDefinitionMaxServerVersion(plans, maxServerVersion)));
+                long maxVer = getPlanDefinitionMaxServerVersion(plans, maxServerVersion);
+                allSharedPreferences.savePreference(PLAN_LAST_SYNC_DATE, String.valueOf(maxVer));
+                Log.d("SYNC_TRACE_RVL", "[SERVER_SYNC_PLAN] Received " + plans.size() + " plans from server. Saved maxServerVersion=" + maxVer);
 
                 syncProgress.setPercentageSynced(Utils.calculatePercentage(totalRecords, batchFetchCount));
                 sendSyncProgressBroadcast(syncProgress, context);
                 // retry fetch since there were items synced from the server
                 batchFetchPlansFromServer(false);
+            } else {
+                Log.d("SYNC_TRACE_RVL", "[SERVER_SYNC_PLAN] Received 0 new plans from server.");
             }
         } catch (Exception e) {
             Timber.tag("Reveal Exception").w(e, "EXCEPTION %s", e.toString());

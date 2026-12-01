@@ -21,6 +21,7 @@ import static org.smartregister.util.PerformanceMonitoringUtils.startTrace;
 import static org.smartregister.util.PerformanceMonitoringUtils.stopTrace;
 
 import android.content.Context;
+import android.util.Log;
 import androidx.annotation.NonNull;
 import androidx.annotation.VisibleForTesting;
 import com.google.firebase.perf.metrics.Trace;
@@ -191,6 +192,7 @@ public class TaskServiceHelper extends BaseHelper {
         if (serverVersion > 0) {
             serverVersion += 1;
         }
+        Log.d("SYNC_TRACE_RVL", "[SERVER_SYNC_TASK] Requesting tasks with serverVersion=" + serverVersion);
         try {
             long maxServerVersion = 0L;
             String tasksResponse = fetchTasks(planDefinitions, groups, serverVersion, returnCount);
@@ -212,12 +214,15 @@ public class TaskServiceHelper extends BaseHelper {
                 }
             }
             if (!Utils.isEmptyCollection(tasks)) {
-                allSharedPreferences.savePreference(TASK_LAST_SYNC_DATE,
-                        String.valueOf(getTaskMaxServerVersion(tasks, maxServerVersion)));
+                String savedVer = String.valueOf(getTaskMaxServerVersion(tasks, maxServerVersion));
+                allSharedPreferences.savePreference(TASK_LAST_SYNC_DATE, savedVer);
+                Log.d("SYNC_TRACE_RVL", "[SERVER_SYNC_TASK] Received " + tasks.size() + " tasks from server. Saved maxServerVersion=" + savedVer);
                 // retry fetch since there were items synced from the server
                 syncProgress.setPercentageSynced(Utils.calculatePercentage(totalRecords, tasks.size()));
                 sendSyncProgressBroadcast(syncProgress, context);
                 return batchFetchTasksFromServer(planDefinitions, groups, tasks, false);
+            } else {
+                Log.d("SYNC_TRACE_RVL", "[SERVER_SYNC_TASK] Received 0 new tasks from server.");
             }
         } catch (Exception e) {
             Timber.tag("Reveal Exception").w(e, "Error fetching tasks from server");

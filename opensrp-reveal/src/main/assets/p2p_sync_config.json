@@ -1,0 +1,32 @@
+{
+  "entities": [
+    {
+      "table": "location"
+    },
+    {
+      "table": "plan_definition",
+      "adapter": "plan"
+    },
+    {
+      "table": "structure"
+    },
+    {
+      "table": "task",
+      "hashIgnoreColumns": ["authored_on", "authoredOn", "start", "end", "owner"],
+      "hashIgnoreJsonKeys": ["authoredOn", "executionPeriod", "owner"]
+    },
+    {
+      "table": "event",
+      "where": "eventType IS NULL OR LOWER(eventType) NOT LIKE '%hdss%'",
+      "hashIgnoreColumns": ["providerId", "eventDate", "version"],
+      "hashIgnoreJsonKeys": [
+        "providerId",
+        "eventDate",
+        "version",
+        "clientApplicationVersion",
+        "clientDatabaseVersion",
+        "details.appVersionName"
+      ]
+    }
+  ]
+}

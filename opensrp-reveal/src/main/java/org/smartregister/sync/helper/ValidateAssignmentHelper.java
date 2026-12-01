@@ -104,7 +104,8 @@ public class ValidateAssignmentHelper extends BaseHelper {
                     // Original code:
                     // logoff(R.string.account_new_assignment_logged_off);
                     resetSync();
-                } else if (removedAssignments.isRemoved()) {
+                }
+                else if (removedAssignments.isRemoved()) {
                     Intent intent = new Intent();
                     intent.setAction(ACTION_ASSIGNMENT_REMOVED);
                     intent.putExtra(ASSIGNMENTS_REMOVED, removedAssignments);

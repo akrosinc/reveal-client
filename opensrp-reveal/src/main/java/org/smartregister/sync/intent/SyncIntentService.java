@@ -197,43 +197,179 @@ public class SyncIntentService extends BaseSyncIntentService {
 
             String url = baseUrl + EVENT_SYNC_URL;
             Response resp;
-            if (configs.isSyncUsingPost()) {
+            // Original code:
+            // if (configs.isSyncUsingPost()) {
+            //     JSONObject syncParams = new JSONObject();
+            //     syncParams.put(configs.getSyncFilterParam().value(), configs.getSyncFilterValue());
+            //     syncParams.put("serverVersion", lastSyncDatetime);
+            //     syncParams.put("limit", getEventPullLimit());
+            //     syncParams.put(AllConstants.RETURN_COUNT, returnCount);
+            //     resp = httpAgent.postWithJsonResponse(url, syncParams.toString());
+            // } else {
+            //     url += "?" + configs.getSyncFilterParam().value() + "=" + configs.getSyncFilterValue() + "&serverVersion=" + lastSyncDatetime + "&limit=" + getEventPullLimit();
+            //     Timber.i("URL: %s", url);
+            //     resp = httpAgent.fetch(url);
+            // }
+            //
+            // if (resp.isUrlError()) {
+            //     FetchStatus.fetchedFailed.setDisplayValue(resp.status().displayValue());
+            //     complete(FetchStatus.fetchedFailed);
+            //     return;
+            // }
+            //
+            // if (resp.isTimeoutError()) {
+            //     FetchStatus.fetchedFailed.setDisplayValue(resp.status().displayValue());
+            //     complete(FetchStatus.fetchedFailed);
+            //     return;
+            // }
+            //
+            // if (resp.isFailure() && !resp.isUrlError() && !resp.isTimeoutError()) {
+            //     fetchFailed(count);
+            //     return;
+            // }
+            // Original code:
+            // String requestPayload = "";
+            // if (configs.isSyncUsingPost()) {
+            //     JSONObject syncParams = new JSONObject();
+            //     syncParams.put(configs.getSyncFilterParam().value(), configs.getSyncFilterValue());
+            //     syncParams.put("serverVersion", lastSyncDatetime);
+            //     syncParams.put("limit", getEventPullLimit());
+            //     syncParams.put(AllConstants.RETURN_COUNT, returnCount);
+            //     requestPayload = syncParams.toString();
+            //     resp = httpAgent.postWithJsonResponse(url, requestPayload);
+            // } else {
+            //     url += "?" + configs.getSyncFilterParam().value() + "=" + configs.getSyncFilterValue() + "&serverVersion=" + lastSyncDatetime + "&limit=" + getEventPullLimit();
+            //     Log.i("SYNC_TRACE_RVL", "EVENT_SYNC_GET_REQUEST: url=" + url);
+            //     Timber.i("URL: %s", url);
+            //     resp = httpAgent.fetch(url);
+            // }
+            //
+            // if (resp == null) {
+            //     Log.e("SYNC_TRACE_RVL", "EVENT_SYNC_FAILURE: resp is null for url=" + url);
+            //     complete(FetchStatus.fetchedFailed);
+            //     return;
+            // }
+            //
+            // if (resp.isUrlError()) {
+            //     Log.e("SYNC_TRACE_RVL", "EVENT_SYNC_FAILURE (URL Error): url=" + url + " status=" + resp.status() + " payload=" + resp.payload());
+            //     FetchStatus.fetchedFailed.setDisplayValue(resp.status().displayValue());
+            //     complete(FetchStatus.fetchedFailed);
+            //     return;
+            // }
+            //
+            // if (resp.isTimeoutError()) {
+            //     Log.e("SYNC_TRACE_RVL", "EVENT_SYNC_FAILURE (Timeout): url=" + url + " status=" + resp.status());
+            //     FetchStatus.fetchedFailed.setDisplayValue(resp.status().displayValue());
+            //     complete(FetchStatus.fetchedFailed);
+            //     return;
+            // }
+            //
+            // if (resp.isFailure()) {
+            //     Log.e("SYNC_TRACE_RVL", "EVENT_SYNC_FAILURE: url=" + url + " status=" + resp.status() + " payload=" + resp.payload() + " request=" + requestPayload);
+            //     fetchFailed(count);
+            //     return;
+            // }
+            //
+            // Log.i("SYNC_TRACE_RVL", "EVENT_SYNC_SUCCESS: status=" + resp.status() + " payload=" + resp.payload());
+            // if (returnCount) {
+            //     totalRecords = resp.getTotalRecords();
+            // }
+            //
+            // processFetchedEvents(resp, ecSyncUpdater, count);
+
+            // Option 1: Sync location-by-location to isolate failing location and sync working locations
+            String filterValue = configs.getSyncFilterValue();
+            String[] locationIds = filterValue != null ? filterValue.split(",") : new String[0];
+            Log.i("SYNC_TRACE_RVL", "LOCATION_BY_LOCATION_SYNC_START: totalLocations=" + locationIds.length);
+
+            List<String> failedLocations = new java.util.ArrayList<>();
+            List<String> successLocations = new java.util.ArrayList<>();
+            int totalEventsFetched = 0;
+            long maxServerVersionAcrossAll = lastSyncDatetime;
+
+            for (int i = 0; i < locationIds.length; i++) {
+                String locId = locationIds[i].trim();
+                if (StringUtils.isBlank(locId)) {
+                    continue;
+                }
+
+                String locName = "";
+                try {
+                    org.smartregister.domain.Location locObj = CoreLibrary.getInstance().context().getLocationRepository().getLocationById(locId);
+                    if (locObj != null && locObj.getProperties() != null) {
+                        locName = locObj.getProperties().getName();
+                    }
+                } catch (Exception ignored) {}
+
                 JSONObject syncParams = new JSONObject();
-                syncParams.put(configs.getSyncFilterParam().value(), configs.getSyncFilterValue());
+                syncParams.put(configs.getSyncFilterParam().value(), locId);
                 syncParams.put("serverVersion", lastSyncDatetime);
                 syncParams.put("limit", getEventPullLimit());
-                syncParams.put(AllConstants.RETURN_COUNT, returnCount);
-                resp = httpAgent.postWithJsonResponse(url, syncParams.toString());
+                syncParams.put(AllConstants.RETURN_COUNT, false);
+                String locPayload = syncParams.toString();
+
+                Response locResp = httpAgent.postWithJsonResponse(url, locPayload);
+
+                if (locResp == null) {
+                    Log.e("SYNC_TRACE_RVL", "LOCATION_EVENT_SYNC_FAILURE [" + (i + 1) + "/" + locationIds.length + "]: resp is null for name='" + locName + "' id=" + locId);
+                    failedLocations.add(locName + " (" + locId + ")");
+                    continue;
+                }
+
+                if (locResp.isFailure()) {
+                    Log.e("SYNC_TRACE_RVL", "LOCATION_EVENT_SYNC_FAILURE [" + (i + 1) + "/" + locationIds.length + "]: name='" + locName + "' id=" + locId + " status=" + locResp.status() + " payload=" + locResp.payload());
+                    failedLocations.add(locName + " (" + locId + ")");
+                    continue;
+                }
+
+                // Success for this location!
+                successLocations.add(locId);
+                Log.i("SYNC_TRACE_RVL", "LOCATION_EVENT_SYNC_SUCCESS [" + (i + 1) + "/" + locationIds.length + "]: name='" + locName + "' id=" + locId + " status=" + locResp.status());
+
+                if (locResp.payload() != null) {
+                    try {
+                        JSONObject jsonObject = new JSONObject((String) locResp.payload());
+                        int eCount = fetchNumberOfEvents(jsonObject);
+                        if (eCount > 0) {
+                            totalEventsFetched += eCount;
+                            Pair<Long, Long> serverVersionPair = getMinMaxServerVersions(jsonObject);
+                            if (serverVersionPair.second > maxServerVersionAcrossAll) {
+                                maxServerVersionAcrossAll = serverVersionPair.second;
+                            }
+                            boolean isSaved = ecSyncUpdater.saveAllClientsAndEvents(jsonObject);
+                            if (isSaved) {
+                                processClient(serverVersionPair);
+                            }
+                        }
+                    } catch (Exception parseEx) {
+                        Log.e("SYNC_TRACE_RVL", "LOCATION_EVENT_PARSE_ERROR for name='" + locName + "' id=" + locId, parseEx);
+                    }
+                }
+            }
+
+            if (maxServerVersionAcrossAll > lastSyncDatetime) {
+                ecSyncUpdater.updateLastSyncTimeStamp(maxServerVersionAcrossAll);
+            }
+
+            Log.i("SYNC_TRACE_RVL", "LOCATION_BY_LOCATION_SYNC_SUMMARY: total=" + locationIds.length 
+                    + " success=" + successLocations.size() 
+                    + " failed=" + failedLocations.size() 
+                    + " totalEventsFetched=" + totalEventsFetched
+                    + " failedLocations=" + failedLocations);
+
+            sendSyncProgressBroadcast(totalEventsFetched);
+
+            if (failedLocations.size() == locationIds.length) {
+                Log.e("SYNC_TRACE_RVL", "ALL_LOCATIONS_FAILED: marking fetchedFailed");
+                complete(FetchStatus.fetchedFailed);
             } else {
-                url += "?" + configs.getSyncFilterParam().value() + "=" + configs.getSyncFilterValue() + "&serverVersion=" + lastSyncDatetime + "&limit=" + getEventPullLimit();
-                Timber.i("URL: %s", url);
-                resp = httpAgent.fetch(url);
+                Log.i("SYNC_TRACE_RVL", "PARTIAL_OR_FULL_SUCCESS: marking complete (successCount=" + successLocations.size() + ")");
+                complete(totalEventsFetched > 0 ? FetchStatus.fetched : FetchStatus.nothingFetched);
             }
-
-            if (resp.isUrlError()) {
-                FetchStatus.fetchedFailed.setDisplayValue(resp.status().displayValue());
-                complete(FetchStatus.fetchedFailed);
-                return;
-            }
-
-            if (resp.isTimeoutError()) {
-                FetchStatus.fetchedFailed.setDisplayValue(resp.status().displayValue());
-                complete(FetchStatus.fetchedFailed);
-                return;
-            }
-
-            if (resp.isFailure() && !resp.isUrlError() && !resp.isTimeoutError()) {
-                fetchFailed(count);
-                return;
-            }
-
-            if (returnCount) {
-                totalRecords = resp.getTotalRecords();
-            }
-
-            processFetchedEvents(resp, ecSyncUpdater, count);
+            return;
 
         } catch (Exception e) {
+            Log.e("SYNC_TRACE_RVL", "EVENT_SYNC_EXCEPTION: " + e.getMessage(), e);
             Timber.tag("Reveal Exception").w(e, "Fetch Retry Exception:  %s", e.getMessage());
             fetchFailed(count);
         }

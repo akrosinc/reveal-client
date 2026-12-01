@@ -20,6 +20,7 @@ import static org.smartregister.util.PerformanceMonitoringUtils.stopTrace;
 
 import android.content.Context;
 import android.text.TextUtils;
+import android.util.Log;
 import com.google.firebase.perf.metrics.Trace;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
@@ -114,6 +115,7 @@ public class LocationServiceHelper extends BaseHelper {
             Timber.tag("Reveal Exception").w(e, "EXCEPTION %s", e.toString());
         }
         if (serverVersion > 0) serverVersion += 1;
+        Log.d("SYNC_TRACE_RVL", "[SERVER_SYNC_LOCATION] " + (isJurisdiction ? "Jurisdiction" : "Structure") + " request: serverVersion=" + serverVersion);
         try {
             List<String> parentIds = locationRepository.getAllLocationIds();
 
@@ -147,12 +149,15 @@ public class LocationServiceHelper extends BaseHelper {
                 String maxServerVersion = getMaxServerVersion(locations);
                 String updateKey = isJurisdiction ? LOCATION_LAST_SYNC_DATE : STRUCTURES_LAST_SYNC_DATE;
                 allSharedPreferences.savePreference(updateKey, maxServerVersion);
+                Log.d("SYNC_TRACE_RVL", "[SERVER_SYNC_LOCATION] " + (isJurisdiction ? "Jurisdiction" : "Structure") + " response: count=" + locations.size() + ", saved maxServerVersion=" + maxServerVersion);
                 // retry fetch since there were items synced from the server
                 locations.addAll(batchLocationStructures);
                 syncProgress.setPercentageSynced(Utils.calculatePercentage(totalRecords, locations.size()));
                 sendSyncProgressBroadcast(syncProgress, context);
                 return batchSyncLocationsStructures(isJurisdiction, locations, false);
 
+            } else {
+                Log.d("SYNC_TRACE_RVL", "[SERVER_SYNC_LOCATION] " + (isJurisdiction ? "Jurisdiction" : "Structure") + " response: 0 new records from server.");
             }
         } catch (Exception e) {
             Timber.tag("Reveal Exception").w(e, "EXCEPTION %s", e.toString());

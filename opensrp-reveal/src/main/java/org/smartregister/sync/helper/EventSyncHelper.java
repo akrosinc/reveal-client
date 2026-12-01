@@ -163,6 +163,7 @@ public class EventSyncHelper extends BaseHelper {
             Response resp;
             String requestPayload = "";
 
+            Log.d("SYNC_TRACE_RVL", "[SERVER_SYNC_EVENT] Requesting events from server: serverVersion=" + lastSyncDatetime + ", limit=" + EVENT_PULL_LIMIT);
             if (configs.isSyncUsingPost()) {
                 JSONObject syncParams = new JSONObject();
                 syncParams.put(configs.getSyncFilterParam().value(), configs.getSyncFilterValue());

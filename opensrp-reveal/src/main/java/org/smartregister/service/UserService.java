@@ -515,8 +515,19 @@ public class UserService {
     }
 
     public void saveAnmLocation(LocationTree anmLocation) {
+        // Original code:
+        // String amnLocationString = AssetHandler.javaToJsonString(anmLocation);
+        // saveANMLocationTask.save(amnLocationString);
+        saveAnmLocation(null, anmLocation);
+    }
+
+    public void saveAnmLocation(String hierarchyId, LocationTree anmLocation) {
         String amnLocationString = AssetHandler.javaToJsonString(anmLocation);
-        saveANMLocationTask.save(amnLocationString);
+        saveANMLocationTask.save(hierarchyId, amnLocationString);
+    }
+
+    public void saveAnmLocation(String hierarchyId, String amnLocationString) {
+        saveANMLocationTask.save(hierarchyId, amnLocationString);
     }
 
     public void saveAnmTeam(TeamMember anmTeam) {

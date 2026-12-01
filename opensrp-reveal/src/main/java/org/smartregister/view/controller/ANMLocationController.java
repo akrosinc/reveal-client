@@ -2,6 +2,7 @@ package org.smartregister.view.controller;
 
 import com.google.gson.Gson;
 
+import org.apache.commons.lang3.StringUtils;
 import org.smartregister.repository.AllSettings;
 import org.smartregister.util.Cache;
 import org.smartregister.util.CacheableData;
@@ -19,16 +20,38 @@ public class ANMLocationController {
     }
 
     public String get() {
-        return cache.get(ANM_LOCATION, new CacheableData<String>() {
+        // Original code:
+        // return cache.get(ANM_LOCATION, new CacheableData<String>() {
+        //     @Override
+        //     public String fetch() {
+        //         return allSettings.fetchANMLocation();
+        //     }
+        // });
+        return get(null);
+    }
+
+    public String get(final String hierarchyId) {
+        String cacheKey = StringUtils.isNotBlank(hierarchyId) ? ANM_LOCATION + "_" + hierarchyId : ANM_LOCATION;
+        return cache.get(cacheKey, new CacheableData<String>() {
             @Override
             public String fetch() {
-                return allSettings.fetchANMLocation();
+                return allSettings.fetchANMLocation(hierarchyId);
             }
         });
     }
 
     public void evict() {
-        cache.evict(ANM_LOCATION);
+        // Original code:
+        // cache.evict(ANM_LOCATION);
+        evict(null);
+    }
+
+    public void evict(String hierarchyId) {
+        if (StringUtils.isNotBlank(hierarchyId)) {
+            cache.evict(ANM_LOCATION + "_" + hierarchyId);
+        } else {
+            cache.evict(ANM_LOCATION);
+        }
     }
 
     public String getLocationJSON() {

@@ -26,11 +26,28 @@ public class SaveANMLocationTask {
     }
 
     public void save(final String anmLocation) {
+        // Original code:
+        // task.doActionInBackground(new BackgroundAction<String>() {
+        //     @Override
+        //     public String actionToDoInBackgroundThread() {
+        //         if (StringUtils.isNotBlank(anmLocation))
+        //             allSettings.saveANMLocation(anmLocation);
+        //         return anmLocation;
+        //     }
+        //
+        //     @Override
+        //     public void postExecuteInUIThread(String result) {
+        //     }
+        // });
+        save(null, anmLocation);
+    }
+
+    public void save(final String hierarchyId, final String anmLocation) {
         task.doActionInBackground(new BackgroundAction<String>() {
             @Override
             public String actionToDoInBackgroundThread() {
                 if (StringUtils.isNotBlank(anmLocation))
-                    allSettings.saveANMLocation(anmLocation);
+                    allSettings.saveANMLocation(hierarchyId, anmLocation);
                 return anmLocation;
             }
 

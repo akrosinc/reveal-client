@@ -16,6 +16,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import org.apache.commons.lang3.StringUtils;
 import org.smartregister.AllConstants;
 import org.smartregister.CoreLibrary;
@@ -46,6 +47,7 @@ public class LocationHelper {
 
     private String DEFAULT_LOCATION_LEVEL;
     private AllSharedPreferences allSharedPreferences = CoreLibrary.getInstance().context().allSharedPreferences();
+    private final Map<String, LocationTree> locationTreeMap = new ConcurrentHashMap<>();
 
     private LocationHelper(List<String> allowedLevels, String defaultLocationLevel) {
 
@@ -682,13 +684,44 @@ public class LocationHelper {
 
 
     public LinkedHashMap<String, TreeNode<String, Location>> map() {
-        String locationData = CoreLibrary.getInstance().context().anmLocationController().get();
-        LocationTree locationTree = AssetHandler.jsonStringToJava(locationData, LocationTree.class);
+        // Original code:
+        // String locationData = CoreLibrary.getInstance().context().anmLocationController().get();
+        // LocationTree locationTree = AssetHandler.jsonStringToJava(locationData, LocationTree.class);
+        // if (locationTree != null) {
+        //     return locationTree.getLocationsHierarchy();
+        // }
+        // return null;
+
+        String hierarchyId = PreferencesUtil.getInstance().getCurrentHierarchyId();
+        return map(hierarchyId);
+    }
+
+    public LinkedHashMap<String, TreeNode<String, Location>> map(String hierarchyId) {
+        String cacheKey = StringUtils.isNotBlank(hierarchyId) ? hierarchyId : "default";
+        LocationTree locationTree = locationTreeMap.get(cacheKey);
+        if (locationTree == null) {
+            String locationData = CoreLibrary.getInstance().context().anmLocationController().get(hierarchyId);
+            if (StringUtils.isNotBlank(locationData)) {
+                locationTree = AssetHandler.jsonStringToJava(locationData, LocationTree.class);
+                if (locationTree != null) {
+                    locationTreeMap.put(cacheKey, locationTree);
+                }
+            }
+        }
         if (locationTree != null) {
             return locationTree.getLocationsHierarchy();
         }
-
         return null;
+    }
+
+    public void evictLocationTree(String hierarchyId) {
+        if (StringUtils.isNotBlank(hierarchyId)) {
+            locationTreeMap.remove(hierarchyId);
+            CoreLibrary.getInstance().context().anmLocationController().evict(hierarchyId);
+        } else {
+            locationTreeMap.clear();
+            CoreLibrary.getInstance().context().anmLocationController().evict();
+        }
     }
 
     private LinkedHashMap<String, TreeNode<String, Location>> childMap
@@ -728,7 +761,9 @@ public class LocationHelper {
             String targetGeographicLevel) {
         Log.d("HIERARCHY_TRACE", "extractLocationHierarchy CALLED with Levels: "
                 + geographicLevels + " | TargetLevel: " + targetGeographicLevel);
-        List<String> operationalAreaLevels = geographicLevels;
+        // Original code:
+        // List<String> operationalAreaLevels = geographicLevels;
+        List<String> operationalAreaLevels = new ArrayList<>(geographicLevels);
         operationalAreaLevels.remove(targetGeographicLevel);
         List<String> defaultLocation =  generateDefaultLocationHierarchy(operationalAreaLevels);
         if (defaultLocation != null) {

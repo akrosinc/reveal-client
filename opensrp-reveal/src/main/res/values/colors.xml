@@ -147,5 +147,18 @@
 
     <color name="colorSecondaryGreen">#00b253</color>
     <color name="colorPastelGreen">#b2f395</color>
+    <!--from p2p-->
+
+    <color name="brand_dark">#0B2545</color>
+    <color name="brand_mid">#13518F</color>
+    <color name="brand_light">#8CBFFF</color>
+    <color name="bg">#F7FDFD</color>
+    <color name="btnp2p">#006AE6</color>
+    <color name="text_main">#001C33</color>
+    <color name="text_sub">#596B76</color>
+    <color name="hotspot_bg">#E3F0FF</color>
+    <color name="hotspot_fg">#13518F</color>
+    <color name="bt_bg">#E6F7F1</color>
+    <color name="bt_fg">#0F8A63</color>
 
 </resources>

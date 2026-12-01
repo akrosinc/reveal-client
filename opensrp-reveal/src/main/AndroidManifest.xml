@@ -2,57 +2,65 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-<!--    <uses-permission android:name="android.permission.CAMERA" />-->
-
-<!--    <uses-feature android:name="android.hardware.camera" />-->
-<!--    <uses-feature android:name="android.hardware.camera.autofocus" />-->
-
-<!--    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />-->
-<!--    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />-->
-<!--    <uses-permission android:name="android.permission.INTERNET" />-->
-<!--    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />-->
-<!--    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />-->
-<!--    <uses-permission android:name="android.permission.WAKE_LOCK" />-->
-<!--    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />-->
-<!--    <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />-->
-<!--    &lt;!&ndash;from base&ndash;&gt;-->
-<!--    <uses-sdk tools:overrideLibrary="androidx.security" />-->
-
-<!--    <uses-permission android:name="android.permission.VIBRATE" />-->
-<!--    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />-->
-<!--    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />-->
-<!--    <uses-permission android:name="android.permission.AUTHENTICATE_ACCOUNTS" />-->
-<!--    <uses-permission android:name="android.permission.USE_CREDENTIALS" />-->
-<!--    <uses-permission android:name="android.permission.MANAGE_ACCOUNTS" />-->
-<!--    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE"/>-->
-<!--    <uses-permission-->
-<!--        android:name="android.permission.GET_ACCOUNTS"-->
-<!--        android:maxSdkVersion="22" />-->
-<!--    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />-->
-<!--    <uses-permission android:name="android.permission.INTERNET" />-->
-<!--    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />-->
-
-
-    <!--end from base-->
+    <uses-feature
+        android:name="android.hardware.camera"
+        android:required="false" /> <!-- Sockets need this even with no internet -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission
+        android:name="android.permission.CHANGE_WIFI_STATE"
+        tools:ignore="CoarseFineLocation" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission
+        android:name="android.permission.NEARBY_WIFI_DEVICES"
+        android:usesPermissionFlags="neverForLocation"
+        tools:targetApi="tiramisu" /> <!-- Bluetooth -->
+    <uses-permission android:name="android.permission.BLUETOOTH" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE" />
+    <uses-permission
+        android:name="android.permission.BLUETOOTH_SCAN"
+        android:usesPermissionFlags="neverForLocation"
+        tools:targetApi="s" />
+    <uses-permission android:name="android.permission.CAMERA" />
 
     <application
         android:name=".application.RevealApplication"
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/reveal_app_name"
-        android:usesCleartextTraffic="true"
         android:networkSecurityConfig="@xml/network_security_config"
         android:supportsRtl="true"
         android:theme="@style/AppTheme"
+        android:usesCleartextTraffic="true"
         tools:replace="android:label,android:theme">
+        <activity
+            android:name=".p2p.ui.P2pTransportSelectActivity"
+            android:exported="false" />
+        <activity
+            android:name=".p2p.ui.P2pMyFormsActivity"
+            android:exported="false"
+            android:screenOrientation="portrait" />
+        <activity
+            android:name=".p2p.ui.ConnectActivity"
+            android:exported="false"
+            android:screenOrientation="portrait" />
+        <activity
+            android:name=".p2p.ui.P2pTransferActivity"
+            android:exported="false"
+            android:screenOrientation="portrait" />
 
         <uses-library
             android:name="org.apache.http.legacy"
             android:required="false" />
 
-            <meta-data
-                android:name="firebase_performance_logcat_enabled"
-                android:value="true" />
+        <meta-data
+            android:name="firebase_performance_logcat_enabled"
+            android:value="true" />
 
         <activity
             android:name=".activity.LoginActivity"
@@ -72,7 +80,6 @@
             android:launchMode="singleTask"
             android:screenOrientation="portrait"
             android:windowSoftInputMode="stateAlwaysHidden|adjustResize" />
-
         <activity
             android:name=".test.GDRSActivity"
             android:exported="false"
@@ -85,13 +92,12 @@
             android:launchMode="singleTask"
             android:screenOrientation="portrait"
             android:windowSoftInputMode="stateAlwaysHidden|adjustResize" />
-
         <activity
-          android:name=".view.OutstandingIndexCaseHouseholdActivity"
-          android:exported="false"
-          android:launchMode="singleTask"
-          android:screenOrientation="portrait"
-          android:windowSoftInputMode="stateAlwaysHidden|adjustResize" />
+            android:name=".view.OutstandingIndexCaseHouseholdActivity"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:screenOrientation="portrait"
+            android:windowSoftInputMode="stateAlwaysHidden|adjustResize" />
         <activity
             android:name=".view.CaptureIndexCaseActivity"
             android:exported="false"
@@ -104,9 +110,7 @@
             android:launchMode="singleTask"
             android:screenOrientation="portrait"
             android:theme="@style/AppTheme.NoActionBar"
-            android:windowSoftInputMode="stateAlwaysHidden|adjustResize" />
-
-        <!-- Template host activities — register concrete FormRecyclerTemplate subclasses here -->
+            android:windowSoftInputMode="stateAlwaysHidden|adjustResize" /> <!-- Template host activities — register concrete FormRecyclerTemplate subclasses here -->
         <activity
             android:name=".template.GDRSFormRecyclerActivity"
             android:exported="false"
@@ -118,37 +122,38 @@
             android:exported="false"
             android:screenOrientation="portrait"
             android:theme="@style/AppTheme.NoActionBar"
-            android:windowSoftInputMode="stateAlwaysHidden|adjustResize" />
-
-<!--        <activity-->
-<!--            android:name=".view.FamilyRegisterActivity"-->
-<!--            android:exported="false"-->
-<!--            android:parentActivityName=".view.ListTasksActivity"-->
-<!--            android:theme="@style/AppTheme.NoActionBar" >-->
-<!--            <meta-data-->
-<!--                android:name="android.support.PARENT_ACTIVITY"-->
-<!--                android:value=".view.ListTasksActivity" />-->
-<!--        </activity>-->
-<!--        <activity-->
-<!--            android:name=".view.FamilyProfileActivity"-->
-<!--            android:exported="false"-->
-<!--            android:parentActivityName=".view.FamilyRegisterActivity"-->
-<!--            android:theme="@style/AppTheme.NoActionBar" >-->
-<!--            <meta-data-->
-<!--                android:name="android.support.PARENT_ACTIVITY"-->
-<!--                android:value=".view.FamilyRegisterActivity" />-->
-<!--        </activity>-->
-        <activity android:name="com.vijay.jsonwizard.activities.JsonWizardFormActivity" android:exported="false" />
-        <activity android:name="org.smartregister.reveal.activity.ReadableJsonWizardFormActivity" android:exported="false" />
-<!--        <activity-->
-<!--            android:name=".view.FamilyOtherMemberProfileActivity"-->
-<!--            android:exported="false"-->
-<!--            android:parentActivityName=".view.FamilyProfileActivity"-->
-<!--            android:theme="@style/AppTheme.NoActionBar">-->
-<!--            <meta-data-->
-<!--                android:name="android.support.PARENT_ACTIVITY"-->
-<!--                android:value=".view.FamilyProfileActivity" />-->
-<!--        </activity>-->
+            android:windowSoftInputMode="stateAlwaysHidden|adjustResize" /> <!-- <activity -->
+        <!-- android:name=".view.FamilyRegisterActivity" -->
+        <!-- android:exported="false" -->
+        <!-- android:parentActivityName=".view.ListTasksActivity" -->
+        <!-- android:theme="@style/AppTheme.NoActionBar" > -->
+        <!-- <meta-data -->
+        <!-- android:name="android.support.PARENT_ACTIVITY" -->
+        <!-- android:value=".view.ListTasksActivity" /> -->
+        <!-- </activity> -->
+        <!-- <activity -->
+        <!-- android:name=".view.FamilyProfileActivity" -->
+        <!-- android:exported="false" -->
+        <!-- android:parentActivityName=".view.FamilyRegisterActivity" -->
+        <!-- android:theme="@style/AppTheme.NoActionBar" > -->
+        <!-- <meta-data -->
+        <!-- android:name="android.support.PARENT_ACTIVITY" -->
+        <!-- android:value=".view.FamilyRegisterActivity" /> -->
+        <!-- </activity> -->
+        <activity
+            android:name="com.vijay.jsonwizard.activities.JsonWizardFormActivity"
+            android:exported="false" />
+        <activity
+            android:name=".activity.ReadableJsonWizardFormActivity"
+            android:exported="false" /> <!-- <activity -->
+        <!-- android:name=".view.FamilyOtherMemberProfileActivity" -->
+        <!-- android:exported="false" -->
+        <!-- android:parentActivityName=".view.FamilyProfileActivity" -->
+        <!-- android:theme="@style/AppTheme.NoActionBar"> -->
+        <!-- <meta-data -->
+        <!-- android:name="android.support.PARENT_ACTIVITY" -->
+        <!-- android:value=".view.FamilyProfileActivity" /> -->
+        <!-- </activity> -->
         <activity
             android:name=".view.FilterTasksActivity"
             android:exported="false"
@@ -227,16 +232,11 @@
             android:exported="false" />
         <service
             android:name="org.smartregister.sync.intent.HdssSyncIntentService"
-            android:exported="false" />
-
-        <!-- from base -->
-
-
-
+            android:exported="false" /> <!-- from base -->
         <service
             android:name="org.smartregister.account.AccountService"
             android:description="@string/component_desc_account_service"
-            android:exported="false" >
+            android:exported="false">
             <intent-filter>
                 <action android:name="android.accounts.AccountAuthenticator" />
             </intent-filter>
@@ -244,14 +244,12 @@
             <meta-data
                 android:name="android.accounts.AccountAuthenticator"
                 android:resource="@xml/authenticator" />
-        </service>
-        <!-- end from base -->
-
+        </service> <!-- end from base -->
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
             android:exported="false"
-            android:grantUriPermissions="true" >
+            android:grantUriPermissions="true">
             <meta-data
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/captured_images_path" />
@@ -260,16 +258,17 @@
         <activity
             android:name="com.journeyapps.barcodescanner.CaptureActivity"
             android:clearTaskOnLaunch="true"
-            android:screenOrientation="sensorLandscape"
+            android:exported="true"
+            android:screenOrientation="portrait"
             android:stateNotNeeded="true"
             android:theme="@style/zxing_CaptureTheme"
             android:windowSoftInputMode="stateAlwaysHidden"
-            android:exported="true"/>
+            tools:replace="android:screenOrientation" />
         <activity
             android:name="com.vijay.jsonwizard.activities.JsonFormBarcodeScanActivity"
             android:configChanges="keyboardHidden|orientation"
-            android:screenOrientation="portrait"
-            android:exported="false"/>
+            android:exported="false"
+            android:screenOrientation="portrait" />
 
         <meta-data
             android:name="com.google.android.gms.vision.Dependencies"
@@ -279,36 +278,35 @@
             android:value="@integer/google_play_services_version" />
         <meta-data
             android:name="com.mapbox.token"
-            android:value="@string/mapbox_access_token" />
-
-<!--        <activity-->
-<!--            android:name="io.ona.kujaku.activities.MapActivity"-->
-<!--            android:exported="false" />-->
-<!---->
-<!--        <service android:name="io.ona.kujaku.services.MapboxOfflineDownloaderService" android:exported="false" />-->
-<!--        <service-->
-<!--            android:name="io.ona.kujaku.services.TrackingService"-->
-<!--            android:label="Tracking Service" android:exported="false" >-->
-<!--        </service>-->
-
-<!--        <receiver android:name="io.ona.kujaku.receivers.KujakuNetworkChangeReceiver" android:exported="false">-->
-<!--            <intent-filter>-->
-<!--                <action android:name="android.net.conn.CONNECTIVITY_CHANGE" />-->
-<!--                <action android:name="android.net.wifi.WIFI_STATE_CHANGED" />-->
-<!--            </intent-filter>-->
-<!--        </receiver>-->
-
+            android:value="@string/mapbox_access_token" /> <!-- <activity -->
+        <!-- android:name="io.ona.kujaku.activities.MapActivity" -->
+        <!-- android:exported="false" /> -->
+        <!--  -->
+        <!-- <service android:name="io.ona.kujaku.services.MapboxOfflineDownloaderService" android:exported="false" /> -->
+        <!-- <service -->
+        <!-- android:name="io.ona.kujaku.services.TrackingService" -->
+        <!-- android:label="Tracking Service" android:exported="false" > -->
+        <!-- </service> -->
+        <!-- <receiver android:name="io.ona.kujaku.receivers.KujakuNetworkChangeReceiver" android:exported="false"> -->
+        <!-- <intent-filter> -->
+        <!-- <action android:name="android.net.conn.CONNECTIVITY_CHANGE" /> -->
+        <!-- <action android:name="android.net.wifi.WIFI_STATE_CHANGED" /> -->
+        <!-- </intent-filter> -->
+        <!-- </receiver> -->
         <activity
             android:name="org.smartregister.p2p.activity.P2pModeSelectActivity"
+            android:exported="false"
             android:label="@string/peer_to_peer_activity_title"
-            android:windowSoftInputMode="stateHidden|adjustResize"
-            android:exported="false"/>
+            android:windowSoftInputMode="stateHidden|adjustResize" />
 
-        <service android:name="org.smartregister.configurableviews.service.PullConfigurableViewsIntentService" android:exported="false" />
+        <service
+            android:name="org.smartregister.configurableviews.service.PullConfigurableViewsIntentService"
+            android:exported="false" />
 
-       <activity
+        <activity
             android:name="com.karumi.dexter.DexterActivity"
-            android:theme="@style/Dexter.Internal.Theme.Transparent"  android:exported="false"/>
+            android:exported="false"
+            android:theme="@style/Dexter.Internal.Theme.Transparent" />
 
         <provider
             android:name="com.google.firebase.perf.provider.FirebasePerfProvider"
@@ -319,7 +317,7 @@
         <service
             android:name="com.google.firebase.components.ComponentDiscoveryService"
             android:directBootAware="true"
-            android:exported="false" >
+            android:exported="false">
             <meta-data
                 android:name="com.google.firebase.components:com.google.firebase.perf.FirebasePerfRegistrar"
                 android:value="com.google.firebase.components.ComponentRegistrar" />
@@ -356,7 +354,7 @@
 
         <receiver
             android:name="com.evernote.android.job.v14.PlatformAlarmReceiver"
-            android:exported="false" >
+            android:exported="false">
             <intent-filter>
 
                 <!-- Keep the filter for legacy intents -->
@@ -366,7 +364,7 @@
         </receiver>
         <receiver
             android:name="com.evernote.android.job.JobBootReceiver"
-            android:exported="false" >
+            android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.QUICKBOOT_POWERON" />
@@ -379,7 +377,7 @@
             android:name="com.evernote.android.job.gcm.PlatformGcmService"
             android:enabled="false"
             android:exported="true"
-            android:permission="com.google.android.gms.permission.BIND_NETWORK_TASK_SERVICE" >
+            android:permission="com.google.android.gms.permission.BIND_NETWORK_TASK_SERVICE">
             <intent-filter>
                 <action android:name="com.google.android.gms.gcm.ACTION_TASK_READY" />
             </intent-filter>
@@ -390,7 +388,7 @@
             android:permission="android.permission.BIND_JOB_SERVICE" />
         <service
             android:name="com.google.android.datatransport.runtime.backends.TransportBackendDiscovery"
-            android:exported="false" >
+            android:exported="false">
             <meta-data
                 android:name="backend:com.google.android.datatransport.cct.CctBackendFactory"
                 android:value="cct" />
@@ -406,8 +404,7 @@
         <receiver
             android:name="com.google.android.gms.measurement.AppMeasurementReceiver"
             android:enabled="true"
-            android:exported="false" >
-        </receiver>
+            android:exported="false"></receiver>
 
         <service
             android:name="com.google.android.gms.measurement.AppMeasurementService"
@@ -427,27 +424,27 @@
 
         <service
             android:name="com.mapbox.android.telemetry.crash.CrashReporterJobIntentService"
-            android:permission="android.permission.BIND_JOB_SERVICE" android:exported="false"/>
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
 
         <activity
             android:name="com.google.android.gms.common.api.GoogleApiActivity"
             android:exported="false"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
-
-        <!-- Removed hardcoded androidx.lifecycle.ProcessLifecycleOwnerInitializer
+        <!--
+ Removed hardcoded androidx.lifecycle.ProcessLifecycleOwnerInitializer
              provider: that class was removed in lifecycle 2.3+ and caused a
              ClassNotFoundException crash at startup. Modern lifecycle-process
-             (2.5.1) auto-registers ProcessLifecycleInitializer via androidx.startup. -->
-
+             (2.5.1) auto-registers ProcessLifecycleInitializer via androidx.startup.
+        -->
         <activity
             android:name="androidx.test.core.app.InstrumentationActivityInvoker$BootstrapActivity"
             android:exported="true"
-            android:theme="@android:style/Theme" >
+            android:theme="@android:style/Theme">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
             </intent-filter>
         </activity>
-
     </application>
 
 </manifest>
