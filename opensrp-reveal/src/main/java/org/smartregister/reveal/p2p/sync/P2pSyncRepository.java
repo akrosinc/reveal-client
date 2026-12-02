@@ -51,6 +51,10 @@ public final class P2pSyncRepository {
         }
     }
 
+    public interface StressProgressCallback {
+        void onProgress(int created, int total);
+    }
+
     private P2pSyncRepository() {}
 
     public static SQLiteDatabase getWritableDatabase() {
@@ -476,6 +480,126 @@ public final class P2pSyncRepository {
             return new QaResult(true, "Created dummy data: QA House #" + suffix + ", Task & Event (Unsynced)");
         } catch (Exception e) {
             Timber.tag("P2pSyncRepo").w(e, "Failed creating dummy sync data");
+            return new QaResult(false, "Error: " + e.getClass().getSimpleName() + ": " + e.getMessage());
+        }
+    }
+
+    /**
+     * Generates {@code totalEvents} synthetic unsynced {@code event} rows (~110 MB+ uncompressed
+     * when called with 25,000 events and ~4,400 bytes/event) in 2,500-row transactions for P2P stress testing.
+     */
+    public static QaResult createStressTestEvents(
+            String targetPlanId,
+            String targetLocId,
+            String targetLocName,
+            int totalEvents,
+            int approxBytesPerEvent,
+            StressProgressCallback onProgress
+    ) {
+        try {
+            SQLiteDatabase db = getWritableDatabase();
+            PreferencesUtil prefs = PreferencesUtil.getInstance();
+            String planId = (targetPlanId != null && !targetPlanId.trim().isEmpty())
+                    ? targetPlanId : (prefs.getCurrentPlanId() != null ? prefs.getCurrentPlanId() : "");
+            String locId = (targetLocId != null && !targetLocId.trim().isEmpty())
+                    ? targetLocId : (prefs.getCurrentOperationalAreaId() != null ? prefs.getCurrentOperationalAreaId() : "");
+            if (locId.trim().isEmpty()) {
+                try (Cursor c = db.rawQuery("SELECT _id FROM location LIMIT 1", null)) {
+                    if (c != null && c.moveToFirst() && c.getString(0) != null) {
+                        locId = c.getString(0);
+                    }
+                }
+            }
+            String anm = RevealApplication.getInstance().getContext().allSharedPreferences().fetchRegisteredANM();
+            String owner = (anm != null && !anm.trim().isEmpty()) ? anm : "qa_worker";
+            long nowMs = System.currentTimeMillis();
+            String nowIso = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).format(new Date());
+
+            Map<String, String> eventNotNull = new HashMap<>();
+            java.util.Set<String> eventCols = new java.util.HashSet<>();
+            try (Cursor c = db.rawQuery("PRAGMA table_info(event)", null)) {
+                while (c != null && c.moveToNext()) {
+                    String name = c.getString(1);
+                    if (name == null) continue;
+                    String type = c.getString(2) != null ? c.getString(2) : "TEXT";
+                    int notNull = c.getInt(3);
+                    eventCols.add(name);
+                    if (notNull == 1) eventNotNull.put(name, type);
+                }
+            }
+
+            // Build a high-entropy base payload so ZIP compression doesn't shrink 110 MB down to kilobytes.
+            int padLen = Math.max(256, approxBytesPerEvent - 450);
+            java.util.Random rng = new java.util.Random(nowMs);
+            char[] alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789".toCharArray();
+            char[] padChars = new char[padLen];
+            for (int i = 0; i < padLen; i++) {
+                padChars[i] = alphabet[rng.nextInt(alphabet.length)];
+            }
+            String basePad = new String(padChars);
+
+            int batchSize = 2500;
+            int created = 0;
+            String batchPrefix = "qa-stress-" + (nowMs % 1000000L) + "-";
+            while (created < totalEvents) {
+                int end = Math.min(created + batchSize, totalEvents);
+                db.beginTransaction();
+                try {
+                    for (int i = created; i < end; i++) {
+                        String subId = batchPrefix + i;
+                        String entityId = "qa-ent-" + i + "-" + (nowMs % 10000L);
+                        // Rotate slice of basePad per row so rows vary slightly while staying fast.
+                        int shift = (i * 37) % padLen;
+                        String rowPad = basePad.substring(shift) + basePad.substring(0, shift);
+
+                        String jsonStr = "{\"type\":\"Event\",\"eventType\":\"Spray\","
+                                + "\"formSubmissionId\":\"" + subId + "\","
+                                + "\"baseEntityId\":\"" + entityId + "\","
+                                + "\"locationId\":\"" + locId + "\","
+                                + "\"eventDate\":\"" + nowIso + "\","
+                                + "\"providerId\":\"" + owner + "\","
+                                + "\"details\":{\"planIdentifier\":\"" + planId + "\",\"qaStressIndex\":" + i + "},"
+                                + "\"obs\":[{\"formSubmissionField\":\"qa_stress_blob\",\"fieldCode\":\"qa_stress_blob\","
+                                + "\"values\":[\"" + rowPad + "\"]}]}";
+
+                        ContentValues cv = new ContentValues();
+                        if (eventCols.contains("formSubmissionId")) cv.put("formSubmissionId", subId);
+                        if (eventCols.contains("eventId")) cv.put("eventId", subId);
+                        if (eventCols.contains("baseEntityId")) cv.put("baseEntityId", entityId);
+                        if (eventCols.contains("eventType")) cv.put("eventType", "Spray");
+                        if (eventCols.contains("eventDate")) cv.put("eventDate", nowIso);
+                        if (eventCols.contains("locationId")) cv.put("locationId", locId);
+                        if (eventCols.contains("providerId")) cv.put("providerId", owner);
+                        if (eventCols.contains("entityType")) cv.put("entityType", "structure");
+                        if (eventCols.contains("syncStatus")) cv.put("syncStatus", "Unsynced");
+                        if (eventCols.contains("validationStatus")) cv.put("validationStatus", "Valid");
+                        if (eventCols.contains("serverVersion")) cv.put("serverVersion", 0L);
+                        if (eventCols.contains("updatedAt")) cv.put("updatedAt", nowMs);
+                        if (eventCols.contains("dateCreated")) cv.put("dateCreated", nowIso);
+                        if (eventCols.contains("json")) cv.put("json", jsonStr);
+
+                        for (Map.Entry<String, String> e : eventNotNull.entrySet()) {
+                            if (!cv.containsKey(e.getKey())) {
+                                if (e.getValue().toUpperCase(Locale.US).contains("INT")) cv.put(e.getKey(), 0L);
+                                else cv.put(e.getKey(), "");
+                            }
+                        }
+                        db.replaceOrThrow("event", null, cv);
+                    }
+                    db.setTransactionSuccessful();
+                } finally {
+                    db.endTransaction();
+                }
+                created = end;
+                if (onProgress != null) {
+                    onProgress.onProgress(created, totalEvents);
+                }
+            }
+
+            long approxMb = ((long) totalEvents * (long) approxBytesPerEvent) / (1024L * 1024L);
+            return new QaResult(true, "Created " + totalEvents + " stress-test events (~" + approxMb + " MB uncompressed)");
+        } catch (Exception e) {
+            Timber.tag("P2pSyncRepo").w(e, "Failed creating stress test events");
             return new QaResult(false, "Error: " + e.getClass().getSimpleName() + ": " + e.getMessage());
         }
     }

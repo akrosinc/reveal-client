@@ -219,8 +219,18 @@ public abstract class BaseTableAdapter implements P2pEntityAdapter {
     @Override
     public JSONArray exportRows(SQLiteDatabase db, List<String> entityIds) {
         JSONArray arr = new JSONArray();
+        try {
+            exportRowsStream(db, entityIds, arr::put);
+        } catch (Exception e) {
+            Timber.tag("BaseTableAdapter").w(e, "Failed exportRows on %s", getTableName());
+        }
+        return arr;
+    }
+
+    @Override
+    public void exportRowsStream(SQLiteDatabase db, List<String> entityIds, RowConsumer consumer) throws Exception {
         if (entityIds == null || entityIds.isEmpty())
-            return arr;
+            return;
 
         int chunkSize = 500;
         for (int start = 0; start < entityIds.size(); start += chunkSize) {
@@ -233,9 +243,8 @@ public abstract class BaseTableAdapter implements P2pEntityAdapter {
             }
             String sql = "SELECT * FROM " + getTableName() + " WHERE " + getPrimaryKeyColumn() + " IN (" + placeholders
                     + ")";
-            exportQueryToArray(db, sql, chunk.toArray(new String[0]), arr);
+            exportQueryStream(db, sql, chunk.toArray(new String[0]), consumer);
         }
-        return arr;
     }
 
     @Override
@@ -243,7 +252,21 @@ public abstract class BaseTableAdapter implements P2pEntityAdapter {
         return importArrayToTable(db, getTableName(), rows);
     }
 
+    @Override
+    public int importRowBatch(SQLiteDatabase db, List<JSONObject> rows) {
+        return importListToTable(db, getTableName(), rows);
+    }
+
     protected JSONArray exportQueryToArray(SQLiteDatabase db, String sql, String[] args, JSONArray outArray) {
+        try {
+            exportQueryStream(db, sql, args, outArray::put);
+        } catch (Exception e) {
+            Timber.tag("BaseTableAdapter").w(e, "Failed export query on %s: %s", getTableName(), sql);
+        }
+        return outArray;
+    }
+
+    protected void exportQueryStream(SQLiteDatabase db, String sql, String[] args, RowConsumer consumer) {
         Cursor cursor = null;
         try {
             cursor = db.rawQuery(sql, args);
@@ -266,7 +289,7 @@ public abstract class BaseTableAdapter implements P2pEntityAdapter {
                             row.put(col, cursor.getString(i));
                         }
                     }
-                    outArray.put(row);
+                    consumer.accept(row);
                 }
             }
         } catch (Exception e) {
@@ -275,19 +298,29 @@ public abstract class BaseTableAdapter implements P2pEntityAdapter {
             if (cursor != null)
                 cursor.close();
         }
-        return outArray;
     }
 
     protected int importArrayToTable(SQLiteDatabase db, String targetTable, JSONArray array) {
         if (array == null || array.length() == 0)
+            return 0;
+        List<JSONObject> list = new ArrayList<>(array.length());
+        for (int i = 0; i < array.length(); i++) {
+            JSONObject obj = array.optJSONObject(i);
+            if (obj != null)
+                list.add(obj);
+        }
+        return importListToTable(db, targetTable, list);
+    }
+
+    protected int importListToTable(SQLiteDatabase db, String targetTable, List<JSONObject> rows) {
+        if (rows == null || rows.isEmpty())
             return 0;
         Set<String> validColumns = getTableColumns(db, targetTable);
         if (validColumns.isEmpty())
             return 0;
 
         int count = 0;
-        for (int i = 0; i < array.length(); i++) {
-            JSONObject obj = array.optJSONObject(i);
+        for (JSONObject obj : rows) {
             if (obj == null)
                 continue;
             ContentValues cv = new ContentValues();

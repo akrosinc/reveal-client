@@ -900,36 +900,52 @@ public final class P2pFormRepositoryHelper {
                 || selectedNamesLower.contains(form.getLocationName().toLowerCase(Locale.ROOT));
     }
 
+    private static final int MAX_MY_FORMS_LIST = 500;
+
     private static List<P2pFormItem> fetchSavedFormsInternal(
             Map<String, String> locationNameById, Map<String, String> locationIdByNameLower,
             Map<String, String> uuidToLocationId, Map<String, String> structureToParentLocationId,
             Map<String, String> taskToGroupLocationId, Map<String, String> clientToLocationId,
             LocationTree locationTree) {
         List<P2pFormItem> forms = new ArrayList<>();
-        String query = "SELECT formSubmissionId, eventType, eventDate, baseEntityId, locationId, taskId, syncStatus, updatedAt, json "
-                + "FROM event ORDER BY updatedAt DESC, eventDate DESC";
+        // Query lightweight metadata only (avoid loading hundreds of MB of raw event JSON into CursorWindow/RAM).
+        String query = "SELECT formSubmissionId, eventType, eventDate, baseEntityId, locationId, taskId, syncStatus, updatedAt "
+                + "FROM event ORDER BY updatedAt DESC, eventDate DESC LIMIT " + MAX_MY_FORMS_LIST;
         try (Cursor cursor = RevealApplication.getInstance().getContext().getEventClientRepository().getReadableDatabase().rawQuery(query, null)) {
             while (cursor != null && cursor.moveToNext()) {
                 String formSubmissionId = cleanId(cursor.getString(0));
-                String colEventType = cleanId(cursor.getString(1));
+                String eventType = cleanId(cursor.getString(1));
+                if (eventType.isEmpty()) eventType = "Form";
                 String colEventDate = cleanId(cursor.getString(2));
                 String baseEntityId = cleanId(cursor.getString(3));
-                String locationId = cleanId(cursor.getString(4));
+                String rawLocationId = cleanId(cursor.getString(4));
                 String taskId = cleanId(cursor.getString(5));
                 String rawSync = cleanId(cursor.getString(6));
                 String syncStatus = rawSync.isEmpty() ? "Unsynced" : rawSync;
                 String updatedAt = cleanId(cursor.getString(7));
-                String rawJson = cursor.getString(8);
-                if (rawJson == null) continue;
+                String formattedDate = formatEventDate(colEventDate.isEmpty() ? updatedAt : colEventDate);
 
-                P2pFormItem item = parseEventJson(
-                        rawJson, formSubmissionId, colEventType,
-                        colEventDate.isEmpty() ? updatedAt : colEventDate,
-                        baseEntityId, locationId, taskId, syncStatus,
+                String resolvedOpAreaId = resolveOperationalAreaId(
+                        rawLocationId, "", taskId, baseEntityId,
                         locationNameById, locationIdByNameLower, uuidToLocationId,
-                        structureToParentLocationId, taskToGroupLocationId, clientToLocationId, locationTree
+                        structureToParentLocationId, taskToGroupLocationId, clientToLocationId
                 );
-                if (item != null) forms.add(item);
+                String operationalAreaId = resolvedOpAreaId.isEmpty() ? UNASSIGNED_LOCATION_ID : resolvedOpAreaId;
+
+                String resolvedLocationName = locationNameById.get(operationalAreaId);
+                if (resolvedLocationName == null) resolvedLocationName = locationNameById.get(rawLocationId);
+                if (resolvedLocationName == null && locationTree != null) {
+                    Location loc = locationTree.findLocation(operationalAreaId);
+                    if (loc != null) resolvedLocationName = loc.getName();
+                }
+                if (resolvedLocationName == null) resolvedLocationName = UNASSIGNED_LOCATION_NAME;
+
+                String shortId = formSubmissionId.length() > 8 ? formSubmissionId.substring(0, 8) : formSubmissionId;
+                forms.add(new P2pFormItem(
+                        formSubmissionId, eventType, formattedDate, baseEntityId, rawLocationId,
+                        operationalAreaId, resolvedLocationName, syncStatus, "",
+                        Collections.emptyList(), "ID: " + shortId, "", true
+                ));
             }
         } catch (Exception e) {
             Timber.tag("P2pFormRepository").w(e, "Failed to load saved forms from event table");

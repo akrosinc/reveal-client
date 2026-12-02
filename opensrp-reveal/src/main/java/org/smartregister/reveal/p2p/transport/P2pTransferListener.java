@@ -11,6 +11,9 @@ public interface P2pTransferListener {
 
     void onConnectionClosed(String reason);
 
+    default void onIncomingImportStatus(String statusText) {
+    }
+
     default void onPeerCountChanged(int connectedCount) {
     }
 

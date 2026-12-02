@@ -50,8 +50,11 @@ public class P2pTransferPresenter extends AbstractP2pPresenter<P2pTransferContra
             withView(v -> v.showToast("Sync is already in progress..."));
             return;
         }
+        ConnectionHolder.resetTransferStats();
         withView(v -> {
             v.setStartSyncEnabled(false);
+            v.showReceivedDataButton(false, 0);
+            v.clearLog();
             v.updateStatus(
                     "Initializing 2-Way Sync...",
                     "Comparing manifests & server versions between devices..."
@@ -83,6 +86,11 @@ public class P2pTransferPresenter extends AbstractP2pPresenter<P2pTransferContra
         int pct = total > 0 ? (int) ((received * 100L) / total) : 0;
         String text = interactor.formatBytes(received) + " / " + interactor.formatBytes(total);
         withView(v -> v.updateProgress(pct, text));
+    }
+
+    @Override
+    public void onIncomingImportStatus(String statusText) {
+        withView(v -> v.updateStatus("Saving Received Data...", statusText));
     }
 
     @Override

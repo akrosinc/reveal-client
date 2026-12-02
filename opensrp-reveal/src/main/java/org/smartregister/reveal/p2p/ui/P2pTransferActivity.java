@@ -188,6 +188,11 @@ public class P2pTransferActivity extends AppCompatActivity implements P2pTransfe
         scrollLogToBottom();
     }
 
+    @Override
+    public void clearLog() {
+        tvLog.setText("");
+    }
+
     private void scrollLogToBottom() {
         scrollLog.post(() -> scrollLog.fullScroll(View.FOCUS_DOWN));
     }

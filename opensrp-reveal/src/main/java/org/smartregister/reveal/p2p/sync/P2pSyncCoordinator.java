@@ -16,6 +16,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class P2pSyncCoordinator {
@@ -47,6 +49,7 @@ public final class P2pSyncCoordinator {
     private static volatile boolean remoteSendCompleted = false;
 
     private static final ConcurrentHashMap<Connection, String> pendingRemoteManifests = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<Connection, CountDownLatch> pendingAcks = new ConcurrentHashMap<>();
     private static final Handler main = new Handler(Looper.getMainLooper());
     private static final Set<SyncCallback> activeCallbacks = ConcurrentHashMap.newKeySet();
 
@@ -280,16 +283,11 @@ public final class P2pSyncCoordinator {
                 notifyStep("Packaging " + plan.getToSend().size() + " updates to send to " + conn.getPeerName() + "...");
                 ConnectionHolder.recordLog("→ Packing " + plan.getToSend().size() + " item(s) for " + conn.getPeerName() + "...");
 
-                Map<String, JSONArray> entitiesByType = P2pSyncRepository.exportEntitiesByType(plan.getToSend());
-                Map<String, Integer> sentCounts = new HashMap<>();
-                for (Map.Entry<String, JSONArray> entry : entitiesByType.entrySet()) {
-                    sentCounts.put(entry.getKey(), entry.getValue().length());
-                }
-                ConnectionHolder.lastSentEntityCounts = sentCounts;
-
-                long bytesSent = FormBatch.sendEntityMapToAll(
+                CountDownLatch ackLatch = new CountDownLatch(1);
+                pendingAcks.put(conn, ackLatch);
+                FormBatch.SendResult sendResult = FormBatch.sendPlannedItemsToAll(
                         context.getApplicationContext(),
-                        entitiesByType,
+                        plan.getToSend(),
                         Collections.singletonList(conn),
                         context.getCacheDir(),
                         step -> {
@@ -300,8 +298,16 @@ public final class P2pSyncCoordinator {
                         (peerIdx, peerTotal, peerName) -> {},
                         P2pSyncCoordinator::notifyProgress
                 );
+                ConnectionHolder.lastSentEntityCounts = sendResult.sentCounts;
+                long bytesSent = sendResult.totalBytes;
 
-                ConnectionHolder.recordLog("✓ Sent " + plan.getToSend().size() + " items (" + ConnectionHolder.formatBytes(bytesSent) + ") to " + conn.getPeerName() + ".");
+                ConnectionHolder.recordLog("✓ Sent " + plan.getToSend().size() + " items (" + ConnectionHolder.formatBytes(bytesSent) + ") to " + conn.getPeerName() + ". Waiting for peer confirmation...");
+                notifyStep("Waiting for " + conn.getPeerName() + " to finish saving...");
+                boolean acked = ackLatch.await(10, TimeUnit.MINUTES);
+                pendingAcks.remove(conn);
+                if (!acked) {
+                    throw new IllegalStateException("Timed out waiting for " + conn.getPeerName() + " to confirm receipt.");
+                }
             } else {
                 notifyStep("Local data has 0 updates to send to peer.");
                 ConnectionHolder.recordLog("✓ 0 outgoing items to send to " + conn.getPeerName());
@@ -316,6 +322,21 @@ public final class P2pSyncCoordinator {
             Timber.tag("P2pSyncCoordinator").e(e, "Error during transfer execution");
             resetSessionFlags();
             notifyError("Transfer error: " + e.getMessage());
+        }
+    }
+
+    public static void onRemoteAckReceived(Connection conn, int savedCount) {
+        ConnectionHolder.recordLog("✓ Peer confirmed receipt (" + savedCount + " items saved)");
+        if (conn != null) {
+            CountDownLatch latch = pendingAcks.remove(conn);
+            if (latch != null) {
+                latch.countDown();
+            }
+        } else {
+            for (CountDownLatch latch : pendingAcks.values()) {
+                latch.countDown();
+            }
+            pendingAcks.clear();
         }
     }
 
@@ -362,7 +383,7 @@ public final class P2pSyncCoordinator {
             if (!isSyncRunning.get()) {
                 ConnectionHolder.clear();
             }
-        }, 600L);
+        }, 1500L);
     }
 
     private static void resetSessionFlags() {
@@ -381,6 +402,10 @@ public final class P2pSyncCoordinator {
         lastRemoteManifest = Collections.emptyMap();
         lastPlan = null;
         pendingRemoteManifests.clear();
+        for (CountDownLatch latch : pendingAcks.values()) {
+            latch.countDown();
+        }
+        pendingAcks.clear();
         resolvedConflicts = Collections.emptyList();
         pendingConflictItems = null;
         pendingConflictListener = null;

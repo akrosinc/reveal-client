@@ -41,7 +41,8 @@ public class P2pTransportSelectActivity extends AppCompatActivity {
             String[] options = new String[]{
                     "Host Conflict Edit (Sprayed)",
                     "Worker Conflict Edit (Not Sprayed)",
-                    "Dummy Sync Data (Structure + Task + Event)"
+                    "Dummy Sync Data (Structure + Task + Event)",
+                    "Stress Test Data (~600 MB / 30,000 Events)"
             };
             new AlertDialog.Builder(this)
                     .setTitle("QA Test Data Generator")
@@ -163,6 +164,25 @@ public class P2pTransportSelectActivity extends AppCompatActivity {
     }
 
     private void runQaAction(int which, String planId, String locId, String locName) {
+        if (which == 3) {
+            android.app.ProgressDialog pd = new android.app.ProgressDialog(this);
+            pd.setTitle("Generating Stress Test Data");
+            pd.setMessage("Creating 30,000 events (~600 MB)...");
+            pd.setCancelable(false);
+            pd.show();
+            new Thread(() -> {
+                P2pSyncRepository.QaResult res = P2pSyncRepository.createStressTestEvents(
+                        planId, locId, locName, 30000, 21000,
+                        (created, total) -> runOnUiThread(() ->
+                                pd.setMessage("Created " + created + " / " + total + " events..."))
+                );
+                runOnUiThread(() -> {
+                    if (!isFinishing()) pd.dismiss();
+                    Toast.makeText(this, res.message, Toast.LENGTH_LONG).show();
+                });
+            }, "qa-stress-gen").start();
+            return;
+        }
         P2pSyncRepository.QaResult result;
         if (which == 0) {
             result = P2pSyncRepository.createDummyConflict(true, planId, locId);

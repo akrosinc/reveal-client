@@ -35,6 +35,8 @@ public interface P2pTransferContract {
 
         void appendLog(String line);
 
+        void clearLog();
+
         void showConflictDialog(
                 List<P2pConflictItem> conflicts,
                 P2pSyncCoordinator.OnConflictsResolvedListener onResolved

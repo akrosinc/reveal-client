@@ -138,6 +138,7 @@ public final class ConnectionHolder {
         if (!connections.isEmpty()) {
             closeAll();
         }
+        resetTransferStats();
         connections.add(conn);
         notifyPeerCountChanged(connections.size());
         startReaderIfNeeded(conn);
@@ -181,6 +182,11 @@ public final class ConnectionHolder {
                                 P2pTransferListener al = activeListener;
                                 if (al != null) al.onIncomingZipProgress(received, total);
                                 for (P2pTransferListener l : listeners) l.onIncomingZipProgress(received, total);
+                            }),
+                            statusText -> MAIN.post(() -> {
+                                P2pTransferListener al = activeListener;
+                                if (al != null) al.onIncomingImportStatus(statusText);
+                                for (P2pTransferListener l : listeners) l.onIncomingImportStatus(statusText);
                             })
                     );
                     if (msg == null) {
@@ -206,6 +212,7 @@ public final class ConnectionHolder {
                         });
                     } else if (msg instanceof FormBatch.Message.Ack) {
                         int count = ((FormBatch.Message.Ack) msg).count;
+                        P2pSyncCoordinator.onRemoteAckReceived(conn, count);
                         MAIN.post(() -> {
                             P2pTransferListener al = activeListener;
                             if (al != null) al.onAckReceived(count);
@@ -217,6 +224,10 @@ public final class ConnectionHolder {
                         lastReceivedFormsCount = batch.savedToDbCount;
                         lastProgressPct = 100;
                         lastBytesText = formatBytes(batch.bytes) + " / " + formatBytes(batch.bytes);
+                        try {
+                            FormBatch.sendAck(conn.getOutput(), batch.savedToDbCount);
+                        } catch (Exception ignored) {
+                        }
                         P2pSyncCoordinator.onBatchReceived(batch);
                         MAIN.post(() -> {
                             P2pTransferListener al = activeListener;
@@ -280,6 +291,20 @@ public final class ConnectionHolder {
         }
     }
 
+    /** Resets per-transfer UI stats, entity counts, and log history for a fresh session. */
+    public static void resetTransferStats() {
+        lastSentEntityCounts = Collections.emptyMap();
+        lastReceivedEntityCounts = Collections.emptyMap();
+        lastReceivedPreviewLines = Collections.emptyList();
+        lastStateTitle = "Connected & Ready";
+        lastZipConfirmation = "";
+        lastProgressPct = 0;
+        lastBytesText = "0 B / 0 B";
+        hasReceivedFormsSuccessfully = false;
+        lastReceivedFormsCount = 0;
+        logHistory.clear();
+    }
+
     public static void clear() {
         closeAll();
         activeListener = null;
@@ -288,13 +313,6 @@ public final class ConnectionHolder {
         syncDirection = SyncDirection.TWO_WAY;
         pendingFormsToSend = Collections.emptyList();
         pendingSyncBundle = null;
-        lastSentEntityCounts = Collections.emptyMap();
-        lastReceivedEntityCounts = Collections.emptyMap();
-        lastStateTitle = "Connected & Ready";
-        lastZipConfirmation = "";
-        lastProgressPct = 0;
-        lastBytesText = "0 B / 0 B";
-        hasReceivedFormsSuccessfully = false;
-        lastReceivedFormsCount = 0;
+        resetTransferStats();
     }
 }

@@ -67,8 +67,16 @@ public class PlanEntityAdapter extends BaseTableAdapter {
 
     @Override
     public JSONArray exportRows(SQLiteDatabase db, List<String> entityIds) {
-        JSONArray plans = super.exportRows(db, entityIds);
-        if (entityIds == null || entityIds.isEmpty()) return plans;
+        JSONArray plans = new JSONArray();
+        try {
+            exportRowsStream(db, entityIds, plans::put);
+        } catch (Exception ignored) {}
+        return plans;
+    }
+
+    @Override
+    public void exportRowsStream(SQLiteDatabase db, List<String> entityIds, RowConsumer consumer) throws Exception {
+        if (entityIds == null || entityIds.isEmpty()) return;
 
         Map<String, JSONObject> searchByPlanId = new HashMap<>();
         int chunkSize = 500;
@@ -79,46 +87,52 @@ public class PlanEntityAdapter extends BaseTableAdapter {
                 if (i > 0) placeholders.append(",");
                 placeholders.append("?");
             }
-            JSONArray searchRows = exportQueryToArray(
+            searchByPlanId.clear();
+            exportQueryStream(
                     db,
                     "SELECT * FROM plan_definition_search WHERE plan_id IN (" + placeholders + ")",
                     chunk.toArray(new String[0]),
-                    new JSONArray()
+                    row -> {
+                        String planId = row.optString("plan_id");
+                        if (!planId.trim().isEmpty()) searchByPlanId.put(planId, row);
+                    }
             );
-            for (int i = 0; i < searchRows.length(); i++) {
-                JSONObject row = searchRows.optJSONObject(i);
-                if (row == null) continue;
-                String planId = row.optString("plan_id");
-                if (!planId.trim().isEmpty()) searchByPlanId.put(planId, row);
-            }
+            super.exportRowsStream(db, chunk, planRow -> {
+                String id = planRow.optString("_id");
+                JSONObject searchRow = searchByPlanId.get(id);
+                if (searchRow != null) {
+                    try {
+                        planRow.put("_companion_plan_search", searchRow);
+                    } catch (Exception ignored) {}
+                }
+                consumer.accept(planRow);
+            });
         }
-
-        for (int i = 0; i < plans.length(); i++) {
-            JSONObject planRow = plans.optJSONObject(i);
-            if (planRow == null) continue;
-            String id = planRow.optString("_id");
-            JSONObject searchRow = searchByPlanId.get(id);
-            if (searchRow != null) {
-                try {
-                    planRow.put("_companion_plan_search", searchRow);
-                } catch (Exception ignored) {}
-            }
-        }
-        return plans;
     }
 
     @Override
     public int importRows(SQLiteDatabase db, JSONArray rows) {
-        int savedPlans = super.importRows(db, rows);
-        JSONArray searchRows = new JSONArray();
+        if (rows == null || rows.length() == 0) return 0;
+        List<JSONObject> list = new ArrayList<>(rows.length());
         for (int i = 0; i < rows.length(); i++) {
-            JSONObject row = rows.optJSONObject(i);
+            JSONObject obj = rows.optJSONObject(i);
+            if (obj != null) list.add(obj);
+        }
+        return importRowBatch(db, list);
+    }
+
+    @Override
+    public int importRowBatch(SQLiteDatabase db, List<JSONObject> rows) {
+        int savedPlans = super.importRowBatch(db, rows);
+        if (rows == null || rows.isEmpty()) return savedPlans;
+        List<JSONObject> searchRows = new ArrayList<>();
+        for (JSONObject row : rows) {
             if (row == null) continue;
             JSONObject searchObj = row.optJSONObject("_companion_plan_search");
-            if (searchObj != null) searchRows.put(searchObj);
+            if (searchObj != null) searchRows.add(searchObj);
         }
-        if (searchRows.length() > 0) {
-            importArrayToTable(db, "plan_definition_search", searchRows);
+        if (!searchRows.isEmpty()) {
+            importListToTable(db, "plan_definition_search", searchRows);
         }
         return savedPlans;
     }
