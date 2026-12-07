@@ -229,4 +229,14 @@ public class P2pSyncPlannerTest {
         assertEquals("abc123hash", parsed.get("evt-1").getContentHash());
         assertEquals("Unsynced", parsed.get("evt-1").getSyncStatus());
     }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void deserializeManifest_throwsOnCorruptJson() {
+        P2pSyncPlanner.deserializeManifest("{corrupt-json");
+    }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void deserializeManifest_throwsOnEmptyInput() {
+        P2pSyncPlanner.deserializeManifest("   ");
+    }
 }

@@ -144,6 +144,8 @@ public class HotspotHost {
                     }
                     peerCounter++;
                     socket.setTcpNoDelay(true);
+                    socket.setKeepAlive(true);
+                    socket.setSoTimeout(10 * 60 * 1000);
                     String peerName = "Phone " + peerCounter;
                     Connection conn = new Connection(
                             socket.getInputStream(),

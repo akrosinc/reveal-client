@@ -103,6 +103,15 @@ public final class P2pSyncCoordinator {
 
         new Thread(() -> {
             try {
+                for (Connection conn : targets) {
+                    Integer peerVer = ConnectionHolder.getPeerProtocolVersion(conn);
+                    if (peerVer != null && peerVer != FormBatch.PROTOCOL_VERSION) {
+                        resetSessionFlags();
+                        notifyError("Incompatible app version on " + conn.getPeerName() + ". Please update Reveal on both phones.");
+                        return;
+                    }
+                }
+
                 notifyStep("Scanning local database & checking server versions...");
                 ConnectionHolder.recordLog("→ Scanning local database for non-HDSS entities...");
 
@@ -135,6 +144,10 @@ public final class P2pSyncCoordinator {
                         processRemoteManifest(conn, queued, context);
                     }
                 }
+            } catch (OutOfMemoryError oom) {
+                Timber.tag("P2pSyncCoordinator").e(oom, "Out of memory during sync initialization");
+                resetSessionFlags();
+                notifyError("Not enough memory on this device to prepare sync.");
             } catch (Exception e) {
                 Timber.tag("P2pSyncCoordinator").e(e, "Error during sync initialization");
                 resetSessionFlags();
@@ -233,6 +246,10 @@ public final class P2pSyncCoordinator {
             } else {
                 executePlanTransfer(conn, plan, context);
             }
+        } catch (OutOfMemoryError oom) {
+            Timber.tag("P2pSyncCoordinator").e(oom, "Out of memory during plan execution");
+            resetSessionFlags();
+            notifyError("Not enough memory on this device to process peer manifest.");
         } catch (Exception e) {
             Timber.tag("P2pSyncCoordinator").e(e, "Error during plan execution");
             resetSessionFlags();
@@ -269,6 +286,10 @@ public final class P2pSyncCoordinator {
                     P2pSyncPlanner.applyDirectionFilter(plan, ConnectionHolder.syncDirection);
                     executePlanTransfer(conn, plan, context);
                 }
+            } catch (OutOfMemoryError oom) {
+                Timber.tag("P2pSyncCoordinator").e(oom, "Out of memory processing conflict decisions on host");
+                resetSessionFlags();
+                notifyError("Not enough memory on this device during conflict resolution.");
             } catch (Exception e) {
                 Timber.tag("P2pSyncCoordinator").e(e, "Error processing conflict decisions on host");
                 resetSessionFlags();
@@ -318,6 +339,10 @@ public final class P2pSyncCoordinator {
 
             localSendCompleted = true;
             checkSyncFinished();
+        } catch (OutOfMemoryError oom) {
+            Timber.tag("P2pSyncCoordinator").e(oom, "Out of memory during transfer execution");
+            resetSessionFlags();
+            notifyError("Not enough memory on this device to package or send data.");
         } catch (Exception e) {
             Timber.tag("P2pSyncCoordinator").e(e, "Error during transfer execution");
             resetSessionFlags();

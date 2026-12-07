@@ -5,8 +5,7 @@ import net.sqlcipher.Cursor;
 import net.sqlcipher.database.SQLiteDatabase;
 import org.json.JSONArray;
 import org.json.JSONObject;
-import org.json.JSONArray;
-import org.json.JSONObject;
+import org.smartregister.repository.BaseRepository;
 import org.smartregister.reveal.p2p.sync.P2pSyncMetaItem;
 import timber.log.Timber;
 
@@ -349,6 +348,14 @@ public abstract class BaseTableAdapter implements P2pEntityAdapter {
                 }
             }
             if (cv.size() > 0) {
+                // Mark P2P-received records as Synced locally so this device's Server Sync
+                // does not upload another user's P2P data to the OpenSRP backend.
+                if (validColumns.contains("sync_status")) {
+                    cv.put("sync_status", BaseRepository.TYPE_Synced);
+                }
+                if (validColumns.contains("syncStatus")) {
+                    cv.put("syncStatus", BaseRepository.TYPE_Synced);
+                }
                 String pk = getPrimaryKeyColumn();
                 boolean canUpdateByPk = targetTable.equals(getTableName()) && cv.containsKey(pk);
                 if (canUpdateByPk) {

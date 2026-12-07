@@ -251,15 +251,19 @@ public final class P2pSyncPlanner {
     }
 
     public static Map<String, P2pSyncMetaItem> deserializeManifest(String jsonStr) {
+        if (jsonStr == null || jsonStr.trim().isEmpty()) {
+            throw new IllegalArgumentException("Received empty manifest from peer.");
+        }
         Map<String, P2pSyncMetaItem> map = new HashMap<>();
-        if (jsonStr == null) return map;
         try {
             String trimmed = jsonStr.trim();
             JSONArray arr;
             if (trimmed.startsWith("{")) {
                 JSONObject root = new JSONObject(trimmed);
                 arr = root.optJSONArray("items");
-                if (arr == null) arr = new JSONArray();
+                if (arr == null) {
+                    throw new IllegalArgumentException("Peer manifest is missing items array.");
+                }
             } else {
                 arr = new JSONArray(trimmed);
             }
@@ -271,7 +275,11 @@ public final class P2pSyncPlanner {
                     map.put(item.getEntityId(), item);
                 }
             }
-        } catch (Exception ignored) {}
+        } catch (IllegalArgumentException iae) {
+            throw iae;
+        } catch (Exception e) {
+            throw new IllegalArgumentException("Corrupt or invalid peer manifest: " + e.getMessage(), e);
+        }
         return map;
     }
 }

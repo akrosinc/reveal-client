@@ -6,8 +6,10 @@ import android.bluetooth.BluetoothDevice;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.os.Bundle;
+import android.view.LayoutInflater;
 import android.view.View;
-import android.widget.ArrayAdapter;
+import android.view.ViewGroup;
+import android.widget.BaseAdapter;
 import android.widget.Button;
 import android.widget.ImageView;
 import android.widget.ListView;
@@ -46,13 +48,21 @@ public class ConnectActivity extends AppCompatActivity implements P2pConnectCont
     private TextView tvTitle;
     private TextView tvStatus;
     private TextView tvDetails;
+    private TextView tvBtSubtitle;
+    private TextView tvBtStatus;
+    private View btHeaderBadge;
+    private View btStatusPill;
+    private View btDeviceListContainer;
+    private View spacerBottom;
+    private ProgressBar btSearchSpinner;
     private ImageView ivQr;
     private ProgressBar progress;
     private ListView lvManualDevices;
     private Button btnContinueConnected;
 
+    private boolean isBtManual;
     private final List<BluetoothDevice> manualDevices = new ArrayList<>();
-    private ArrayAdapter<String> manualAdapter;
+    private BluetoothDeviceAdapter manualAdapter;
 
     @SuppressLint("MissingPermission")
     @Override
@@ -63,12 +73,32 @@ public class ConnectActivity extends AppCompatActivity implements P2pConnectCont
         tvTitle = findViewById(R.id.tvConnectTitle);
         tvStatus = findViewById(R.id.tvStatus);
         tvDetails = findViewById(R.id.tvDetails);
+        tvBtSubtitle = findViewById(R.id.tvBtSubtitle);
+        tvBtStatus = findViewById(R.id.tvBtStatus);
+        btHeaderBadge = findViewById(R.id.btHeaderBadge);
+        btStatusPill = findViewById(R.id.btStatusPill);
+        btDeviceListContainer = findViewById(R.id.btDeviceListContainer);
+        spacerBottom = findViewById(R.id.spacerBottom);
+        btSearchSpinner = findViewById(R.id.btSearchSpinner);
         ivQr = findViewById(R.id.ivQr);
         progress = findViewById(R.id.progress);
         lvManualDevices = findViewById(R.id.lvManualDevices);
         btnContinueConnected = findViewById(R.id.btnContinueConnected);
 
-        manualAdapter = new ArrayAdapter<>(this, android.R.layout.simple_list_item_1, new ArrayList<>());
+        String mode = getIntent().getStringExtra(EXTRA_MODE);
+        isBtManual = BT_MANUAL.equals(mode);
+        if (isBtManual) {
+            btHeaderBadge.setVisibility(View.VISIBLE);
+            tvBtSubtitle.setVisibility(View.VISIBLE);
+            btStatusPill.setVisibility(View.VISIBLE);
+            btDeviceListContainer.setVisibility(View.VISIBLE);
+            spacerBottom.setVisibility(View.GONE);
+            progress.setVisibility(View.GONE);
+            tvStatus.setVisibility(View.GONE);
+            tvDetails.setVisibility(View.GONE);
+        }
+
+        manualAdapter = new BluetoothDeviceAdapter(manualDevices);
         lvManualDevices.setAdapter(manualAdapter);
         lvManualDevices.setOnItemClickListener((parent, view, position, id) -> {
             if (position >= 0 && position < manualDevices.size()) {
@@ -86,7 +116,7 @@ public class ConnectActivity extends AppCompatActivity implements P2pConnectCont
 
         presenter = new P2pConnectPresenter();
         presenter.attachView(this);
-        presenter.startMode(this, getIntent().getStringExtra(EXTRA_MODE));
+        presenter.startMode(this, mode);
     }
 
     @Override
@@ -96,11 +126,25 @@ public class ConnectActivity extends AppCompatActivity implements P2pConnectCont
 
     @Override
     public void showStatus(String status) {
-        tvStatus.setText(status);
+        if (isBtManual) {
+            tvBtStatus.setText(status);
+            boolean active = status != null && (status.contains("Searching")
+                    || status.contains("Connecting")
+                    || status.contains("Turning"));
+            btSearchSpinner.setVisibility(active ? View.VISIBLE : View.GONE);
+        } else {
+            tvStatus.setText(status);
+        }
     }
 
     @Override
     public void showDetails(String details) {
+        if (isBtManual) {
+            if (details != null && !details.trim().isEmpty()) {
+                tvBtSubtitle.setText(details);
+            }
+            return;
+        }
         if (ConnectionHolder.isHost) {
             String modeLabel = ConnectionHolder.syncDirection == ConnectionHolder.SyncDirection.ONE_WAY_SEND
                     ? "Mode: 1-Way (Send Only)"
@@ -167,17 +211,51 @@ public class ConnectActivity extends AppCompatActivity implements P2pConnectCont
     @Override
     public void showManualBluetoothDevices(List<BluetoothDevice> devices) {
         progress.setVisibility(View.GONE);
+        btDeviceListContainer.setVisibility(View.VISIBLE);
         lvManualDevices.setVisibility(View.VISIBLE);
         manualDevices.clear();
         manualDevices.addAll(devices);
-        List<String> labels = new ArrayList<>();
-        for (BluetoothDevice d : devices) {
-            String name = (d.getName() != null && !d.getName().isEmpty()) ? d.getName() : "Unknown Device";
-            labels.add(name + "\n" + d.getAddress());
-        }
-        manualAdapter.clear();
-        manualAdapter.addAll(labels);
         manualAdapter.notifyDataSetChanged();
+    }
+
+    private final class BluetoothDeviceAdapter extends BaseAdapter {
+        private final List<BluetoothDevice> devices;
+
+        BluetoothDeviceAdapter(List<BluetoothDevice> devices) {
+            this.devices = devices;
+        }
+
+        @Override
+        public int getCount() {
+            return devices.size();
+        }
+
+        @Override
+        public BluetoothDevice getItem(int position) {
+            return devices.get(position);
+        }
+
+        @Override
+        public long getItemId(int position) {
+            return position;
+        }
+
+        @SuppressLint("MissingPermission")
+        @Override
+        public View getView(int position, View convertView, ViewGroup parent) {
+            View row = convertView;
+            if (row == null) {
+                row = LayoutInflater.from(parent.getContext())
+                        .inflate(R.layout.item_bt_device, parent, false);
+            }
+            BluetoothDevice d = devices.get(position);
+            String name = (d.getName() != null && !d.getName().isEmpty()) ? d.getName() : "Unknown Device";
+            TextView tvName = row.findViewById(R.id.tvBtDeviceName);
+            TextView tvAddr = row.findViewById(R.id.tvBtDeviceAddress);
+            tvName.setText(name);
+            tvAddr.setText(d.getAddress());
+            return row;
+        }
     }
 
     @Override

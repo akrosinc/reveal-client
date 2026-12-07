@@ -100,19 +100,6 @@
                     app:iconGravity="textStart"
                     app:iconPadding="10dp"
                     app:iconTint="#FFFFFF" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnSimulateConflict"
-                    style="@style/Widget.MaterialComponents.Button.OutlinedButton"
-                    android:layout_width="match_parent"
-                    android:layout_height="44dp"
-                    android:layout_marginTop="8dp"
-                    android:text="Simulate Dummy Conflict (QA)"
-                    android:textAllCaps="false"
-                    android:textColor="@color/hotspot_fg"
-                    android:textSize="13sp"
-                    app:cornerRadius="10dp"
-                    app:strokeColor="@color/hotspot_fg" />
             </LinearLayout>
         </androidx.cardview.widget.CardView>
 
@@ -182,7 +169,7 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Fast, best for many pictures"
+                            android:text="Fast, best for heavy data"
                             android:textColor="@color/text_sub"
                             android:textSize="13sp" />
                     </LinearLayout>
@@ -214,6 +201,28 @@
                     android:textSize="12sp"
                     app:cornerRadius="10dp"
                     app:strokeColor="@color/hotspot_fg" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnHotspotTutorial"
+                    style="@style/Widget.MaterialComponents.Button.TextButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="48dp"
+                    android:layout_marginTop="12dp"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:text="How to use (step-by-step guide)"
+                    android:textAllCaps="false"
+                    android:textColor="@color/hotspot_fg"
+                    android:textSize="13sp"
+                    android:textStyle="bold"
+                    app:backgroundTint="#EEF4FF"
+                    app:cornerRadius="10dp"
+                    app:icon="@drawable/ic_play_circle"
+                    app:iconGravity="textStart"
+                    app:iconPadding="8dp"
+                    app:iconSize="20dp"
+                    app:iconTint="@color/hotspot_fg"
+                    app:rippleColor="#1A1D4ED8" />
             </LinearLayout>
         </androidx.cardview.widget.CardView>
 
@@ -310,12 +319,47 @@
                     android:id="@+id/btnBtManual"
                     style="@style/Widget.MaterialComponents.Button.TextButton"
                     android:layout_width="match_parent"
-                    android:layout_height="44dp"
-                    android:layout_marginTop="4dp"
-                    android:text="No QR? Select Bluetooth device manually"
+                    android:layout_height="48dp"
+                    android:layout_marginTop="10dp"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:text="No QR? Choose device manually"
+                    android:textAllCaps="false"
+                    android:textColor="#334155"
+                    android:textSize="13sp"
+                    android:textStyle="bold"
+                    app:backgroundTint="#F1F5F9"
+                    app:cornerRadius="10dp"
+                    app:icon="@drawable/ic_device_list"
+                    app:iconGravity="textStart"
+                    app:iconPadding="8dp"
+                    app:iconSize="18dp"
+                    app:iconTint="#334155"
+                    app:rippleColor="#1A334155"
+                    app:strokeColor="#E2E8F0"
+                    app:strokeWidth="1dp" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnBluetoothTutorial"
+                    style="@style/Widget.MaterialComponents.Button.TextButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="48dp"
+                    android:layout_marginTop="10dp"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:text="How to use (step-by-step guide)"
                     android:textAllCaps="false"
                     android:textColor="@color/bt_fg"
-                    android:textSize="13sp" />
+                    android:textSize="13sp"
+                    android:textStyle="bold"
+                    app:backgroundTint="#ECFDF5"
+                    app:cornerRadius="10dp"
+                    app:icon="@drawable/ic_play_circle"
+                    app:iconGravity="textStart"
+                    app:iconPadding="8dp"
+                    app:iconSize="20dp"
+                    app:iconTint="@color/bt_fg"
+                    app:rippleColor="#1A047857" />
             </LinearLayout>
         </androidx.cardview.widget.CardView>
     </LinearLayout>

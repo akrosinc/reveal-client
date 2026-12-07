@@ -3,10 +3,30 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:background="#FFFFFF"
     android:gravity="center_horizontal"
     android:orientation="vertical"
     android:padding="20dp"
     android:theme="@style/Theme.MaterialComponents.Light.NoActionBar">
+
+    <!-- Top Bluetooth badge (shown in BT_MANUAL mode) -->
+    <FrameLayout
+        android:id="@+id/btHeaderBadge"
+        android:layout_width="68dp"
+        android:layout_height="68dp"
+        android:layout_marginTop="8dp"
+        android:layout_marginBottom="14dp"
+        android:background="@drawable/bg_bt_header_badge"
+        android:visibility="gone">
+
+        <ImageView
+            android:layout_width="28dp"
+            android:layout_height="28dp"
+            android:layout_gravity="center"
+            android:contentDescription="Bluetooth"
+            android:src="@drawable/ic_bluetooth"
+            app:tint="#1D6FE8" />
+    </FrameLayout>
 
     <TextView
         android:id="@+id/tvConnectTitle"
@@ -14,8 +34,57 @@
         android:layout_height="wrap_content"
         android:gravity="center"
         android:text="Scan this QR on the other device(s)"
-        android:textSize="18sp"
+        android:textColor="#132238"
+        android:textSize="21sp"
         android:textStyle="bold" />
+
+    <!-- Subtitle (shown in BT_MANUAL mode) -->
+    <TextView
+        android:id="@+id/tvBtSubtitle"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:gravity="center"
+        android:text="Tap the Host phone's name below to connect"
+        android:textColor="#64748B"
+        android:textSize="14sp"
+        android:visibility="gone" />
+
+    <!-- Status pill banner (shown in BT_MANUAL mode) -->
+    <LinearLayout
+        android:id="@+id/btStatusPill"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="14dp"
+        android:background="@drawable/bg_bt_status_pill"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="14dp"
+        android:paddingTop="10dp"
+        android:paddingEnd="14dp"
+        android:paddingBottom="10dp"
+        android:visibility="gone">
+
+        <ProgressBar
+            android:id="@+id/btSearchSpinner"
+            style="?android:attr/progressBarStyleSmall"
+            android:layout_width="16dp"
+            android:layout_height="16dp"
+            android:layout_marginEnd="10dp"
+            android:indeterminateTint="#1D6FE8" />
+
+        <TextView
+            android:id="@+id/tvBtStatus"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="2"
+            android:text="Searching nearby Bluetooth devices..."
+            android:textColor="#1D6FE8"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+    </LinearLayout>
 
     <!-- QR bitmap goes here -->
     <ImageView
@@ -56,15 +125,35 @@
         android:textIsSelectable="true"
         android:textSize="12sp" />
 
-    <!-- Manual Bluetooth device list (shown in BT_MANUAL mode) -->
-    <ListView
-        android:id="@+id/lvManualDevices"
+    <!-- Grouped rounded card for Manual Bluetooth device list (shown in BT_MANUAL mode) -->
+    <FrameLayout
+        android:id="@+id/btDeviceListContainer"
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_marginTop="12dp"
+        android:layout_marginTop="14dp"
+        android:layout_marginBottom="12dp"
         android:layout_weight="1"
-        android:dividerHeight="1dp"
-        android:visibility="gone" />
+        android:visibility="gone">
+
+        <com.google.android.material.card.MaterialCardView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            app:cardBackgroundColor="#FFFFFF"
+            app:cardCornerRadius="16dp"
+            app:cardElevation="0dp"
+            app:strokeColor="#E2E8F0"
+            app:strokeWidth="1dp">
+
+            <ListView
+                android:id="@+id/lvManualDevices"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:divider="#F1F5F9"
+                android:dividerHeight="1dp"
+                android:overScrollMode="never"
+                android:scrollbars="none" />
+        </com.google.android.material.card.MaterialCardView>
+    </FrameLayout>
 
     <View
         android:id="@+id/spacerBottom"
@@ -77,7 +166,7 @@
         android:layout_width="match_parent"
         android:layout_height="52dp"
         android:layout_marginBottom="10dp"
-        android:text="Continue with 1 device(s) →"
+        android:text="Continue to Sync"
         android:textAllCaps="false"
         android:textColor="#FFFFFF"
         android:textSize="15sp"
@@ -85,9 +174,16 @@
         app:backgroundTint="@color/bt_fg"
         app:cornerRadius="14dp" />
 
-    <Button
+    <com.google.android.material.button.MaterialButton
         android:id="@+id/btnCancel"
+        style="@style/Widget.MaterialComponents.Button.OutlinedButton"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="Cancel" />
+        android:layout_height="48dp"
+        android:text="CANCEL"
+        android:textColor="#1D6FE8"
+        android:textSize="14sp"
+        android:textStyle="bold"
+        app:cornerRadius="10dp"
+        app:strokeColor="#1D6FE8"
+        app:strokeWidth="1.5dp" />
 </LinearLayout>

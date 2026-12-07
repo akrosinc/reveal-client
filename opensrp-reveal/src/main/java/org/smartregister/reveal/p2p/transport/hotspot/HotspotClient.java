@@ -127,6 +127,8 @@ public class HotspotClient {
                 Socket socket = network.getSocketFactory().createSocket();
                 socket.connect(new InetSocketAddress(host, port), 10_000);
                 socket.setTcpNoDelay(true);
+                socket.setKeepAlive(true);
+                socket.setSoTimeout(10 * 60 * 1000);
                 Connection conn = new Connection(
                         socket.getInputStream(),
                         socket.getOutputStream(),
@@ -185,6 +187,8 @@ public class HotspotClient {
                 Socket socket = new Socket();
                 socket.connect(new InetSocketAddress(host, port), 10_000);
                 socket.setTcpNoDelay(true);
+                socket.setKeepAlive(true);
+                socket.setSoTimeout(10 * 60 * 1000);
                 Connection conn = new Connection(
                         socket.getInputStream(),
                         socket.getOutputStream(),

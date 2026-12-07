@@ -71,8 +71,13 @@ public final class ConnectionHolder {
 
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final Set<Connection> activeReaders = ConcurrentHashMap.newKeySet();
+    private static final ConcurrentHashMap<Connection, Integer> peerProtocolVersions = new ConcurrentHashMap<>();
     private static volatile P2pTransferListener activeListener = null;
     private static volatile File activeCacheDir = null;
+
+    public static Integer getPeerProtocolVersion(Connection conn) {
+        return conn != null ? peerProtocolVersions.get(conn) : null;
+    }
 
     /** First active connection (kept for backward compatibility). */
     public static Connection getCurrent() {
@@ -96,6 +101,13 @@ public final class ConnectionHolder {
 
     public static void attachConnection(Connection conn, Object transportRef, Context appContext) {
         if (conn == null) return;
+        if (!connections.isEmpty()) {
+            if (activeTransportRef != null && activeTransportRef != transportRef) {
+                closeAll();
+            } else {
+                closeConnectionsOnly();
+            }
+        }
         activeTransportRef = transportRef;
         if (appContext != null) {
             activeCacheDir = appContext.getCacheDir();
@@ -166,7 +178,13 @@ public final class ConnectionHolder {
         }
         Thread t = new Thread(() -> {
             String closeReason = "Connection closed";
+            boolean helloSent = false;
             try {
+                try {
+                    FormBatch.sendHello(conn.getOutput(), FormBatch.PROTOCOL_VERSION);
+                    helloSent = true;
+                } catch (Exception ignored) {
+                }
                 DataInputStream dis = new DataInputStream(conn.getInput());
                 while (!Thread.currentThread().isInterrupted()) {
                     File cacheDir = activeCacheDir;
@@ -190,9 +208,15 @@ public final class ConnectionHolder {
                             })
                     );
                     if (msg == null) {
+                        if (helloSent && !peerProtocolVersions.containsKey(conn)) {
+                            closeReason = "Peer is running an older incompatible version. Please update Reveal on both phones.";
+                        }
                         break;
                     }
-                    if (msg instanceof FormBatch.Message.Manifest) {
+                    if (msg instanceof FormBatch.Message.Hello) {
+                        int peerVersion = ((FormBatch.Message.Hello) msg).protocolVersion;
+                        peerProtocolVersions.put(conn, peerVersion);
+                    } else if (msg instanceof FormBatch.Message.Manifest) {
                         String json = ((FormBatch.Message.Manifest) msg).json;
                         P2pSyncCoordinator.onRemoteManifestReceived(conn, json, RevealApplication.getInstance());
                         MAIN.post(() -> {
@@ -237,10 +261,17 @@ public final class ConnectionHolder {
                     }
                 }
             } catch (EOFException eof) {
-                closeReason = conn.getPeerName() + " disconnected";
+                if (helloSent && !peerProtocolVersions.containsKey(conn)) {
+                    closeReason = "Peer is running an older incompatible version. Please update Reveal on both phones.";
+                } else {
+                    closeReason = conn.getPeerName() + " disconnected";
+                }
+            } catch (OutOfMemoryError oom) {
+                closeReason = "Not enough memory on this device to process this transfer.";
             } catch (Exception e) {
                 closeReason = e.getMessage() != null ? e.getMessage() : "Connection lost";
             } finally {
+                peerProtocolVersions.remove(conn);
                 activeReaders.remove(conn);
                 connections.remove(conn);
                 conn.close();
@@ -265,7 +296,7 @@ public final class ConnectionHolder {
         t.start();
     }
 
-    public static void closeAll() {
+    private static void closeConnectionsOnly() {
         for (Connection conn : connections) {
             try {
                 conn.close();
@@ -274,6 +305,11 @@ public final class ConnectionHolder {
         }
         connections.clear();
         activeReaders.clear();
+        peerProtocolVersions.clear();
+    }
+
+    public static void closeAll() {
+        closeConnectionsOnly();
         releaseActiveTransport();
     }
 
@@ -307,6 +343,7 @@ public final class ConnectionHolder {
 
     public static void clear() {
         closeAll();
+        peerProtocolVersions.clear();
         activeListener = null;
         listeners.clear();
         isHost = false;

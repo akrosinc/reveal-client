@@ -82,31 +82,21 @@ public final class P2pSyncRepository {
 
     public static Map<String, P2pSyncMetaItem> generateLocalManifest() {
         SQLiteDatabase db = getWritableDatabase();
-        ensureTableExists(db);
 
         String nowIso = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).format(new Date());
         Map<String, P2pSyncMetaItem> manifestMap = new HashMap<>();
 
-        db.beginTransaction();
-        try {
-            for (P2pEntityAdapter adapter : P2pEntityRegistry.adaptersSortedByOrder()) {
-                try {
-                    List<P2pSyncMetaItem> scanned = adapter.scanManifest(db, nowIso);
-                    adapter.populateContentHashes(db, scanned);
-                    for (P2pSyncMetaItem item : scanned) {
-                        saveOrUpdateMeta(db, item);
-                        manifestMap.put(item.getEntityId(), item);
-                    }
-                } catch (Exception e) {
-                    Timber.tag("P2pSyncRepo").w(e, "Error scanning %s", adapter.getEntityType());
-                    ConnectionHolder.recordLog("⚠️ Failed scanning " + adapter.getEntityType() + ": " + e.getMessage());
+        for (P2pEntityAdapter adapter : P2pEntityRegistry.adaptersSortedByOrder()) {
+            try {
+                List<P2pSyncMetaItem> scanned = adapter.scanManifest(db, nowIso);
+                adapter.populateContentHashes(db, scanned);
+                for (P2pSyncMetaItem item : scanned) {
+                    manifestMap.put(item.getEntityId(), item);
                 }
+            } catch (Exception e) {
+                Timber.tag("P2pSyncRepo").w(e, "Error scanning %s", adapter.getEntityType());
+                ConnectionHolder.recordLog("⚠️ Failed scanning " + adapter.getEntityType() + ": " + e.getMessage());
             }
-            db.setTransactionSuccessful();
-        } catch (Exception e) {
-            Timber.tag("P2pSyncRepo").w(e, "Error generating local manifest");
-        } finally {
-            db.endTransaction();
         }
 
         return manifestMap;

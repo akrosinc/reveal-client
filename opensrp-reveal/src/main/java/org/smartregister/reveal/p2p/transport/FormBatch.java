@@ -37,8 +37,11 @@ import java.util.Collections;
 import java.util.Enumeration;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.zip.Deflater;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 import java.util.zip.ZipOutputStream;
@@ -48,22 +51,27 @@ public final class FormBatch {
     private FormBatch() {
     }
 
+    public static final int PROTOCOL_VERSION = 2;
+
     private static final byte TYPE_BATCH = 1;
     private static final byte TYPE_ACK = 2;
     private static final byte TYPE_MANIFEST = 3;
     private static final byte TYPE_CONFLICT_DECISION = 4;
     private static final byte TYPE_DONE = 5;
     private static final byte TYPE_BATCH_V2 = 6;
+    private static final byte TYPE_HELLO = 7;
 
     private static final int BUFFER_SIZE = 16 * 1024;
-    static final long PROGRESS_THROTTLE_MS = 150L;
+    static final long PROGRESS_THROTTLE_NS = 150_000_000L;
     static final int IMPORT_CHUNK_SIZE = 2000;
-    static final long IMPORT_CHUNK_BYTES = 4L * 1024L * 1024L;
+    static final long IMPORT_CHUNK_BYTES = 2L * 1024L * 1024L;
     static final int MAX_PREVIEW_LINES = 500;
     static final long MAX_ZIP_ENTRY_BYTES = 1024L * 1024L * 1024L;
     static final long MAX_TOTAL_UNCOMPRESSED_BYTES = 2L * 1024L * 1024L * 1024L;
-    static final long MAX_LEGACY_JSON_ENTRY_BYTES = 128L * 1024L * 1024L;
-    static final int MAX_LINE_CHARS = 16 * 1024 * 1024;
+    static final long MAX_LEGACY_JSON_ENTRY_BYTES = 32L * 1024L * 1024L;
+    static final int MAX_CONTROL_FRAME_BYTES = 64 * 1024 * 1024;
+    static final int MAX_LINE_CHARS = 4 * 1024 * 1024;
+    private static final long STALE_TEMP_ZIP_AGE_MS = 10L * 60L * 1000L;
 
     public interface NdjsonChunkHandler {
         void onChunk(List<JSONObject> chunk) throws Exception;
@@ -154,6 +162,23 @@ public final class FormBatch {
 
         public static final class Done extends Message {
         }
+
+        public static final class Hello extends Message {
+            public final int protocolVersion;
+
+            public Hello(int protocolVersion) {
+                this.protocolVersion = protocolVersion;
+            }
+        }
+    }
+
+    public static void sendHello(OutputStream out, int protocolVersion) throws Exception {
+        synchronized (out) {
+            DataOutputStream dos = new DataOutputStream(out);
+            dos.writeByte(TYPE_HELLO);
+            dos.writeInt(protocolVersion);
+            dos.flush();
+        }
     }
 
     public static void sendManifest(OutputStream out, String manifestJson) throws Exception {
@@ -210,13 +235,15 @@ public final class FormBatch {
             return new SendResult(0L, Collections.emptyMap());
         }
 
-        Map<String, List<String>> idsByType = new HashMap<>();
+        Map<String, Set<String>> idsByType = new HashMap<>();
         for (P2pSyncMetaItem item : itemsToSend) {
-            if (item == null) continue;
-            idsByType.computeIfAbsent(item.getEntityType(), k -> new ArrayList<>()).add(item.getEntityId());
+            if (item == null || item.getEntityId() == null) continue;
+            idsByType.computeIfAbsent(item.getEntityType(), k -> new LinkedHashSet<>()).add(item.getEntityId());
         }
 
         File dir = cacheDir != null ? cacheDir : context.getCacheDir();
+        cleanupStaleTempZips(dir);
+        ensureSenderStorageAvailable(dir);
         File zipFile = new File(dir, "p2p_batch_" + System.currentTimeMillis() + ".zip");
 
         try {
@@ -236,10 +263,12 @@ public final class FormBatch {
             SQLiteDatabase db = P2pSyncRepository.getWritableDatabase();
 
             try (ZipOutputStream zos = new ZipOutputStream(new BufferedOutputStream(new FileOutputStream(zipFile)))) {
+                zos.setLevel(Deflater.BEST_SPEED);
                 BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(zos, StandardCharsets.UTF_8), BUFFER_SIZE);
                 for (P2pEntityAdapter adapter : P2pEntityRegistry.adaptersSortedByOrder()) {
-                    List<String> ids = idsByType.get(adapter.getEntityType());
-                    if (ids == null || ids.isEmpty()) continue;
+                    Set<String> idSet = idsByType.get(adapter.getEntityType());
+                    if (idSet == null || idSet.isEmpty()) continue;
+                    List<String> ids = new ArrayList<>(idSet);
 
                     if (onPack != null) {
                         onPack.onStep("Streaming " + ids.size() + " " + adapter.getEntityType() + "...");
@@ -301,6 +330,8 @@ public final class FormBatch {
             return 0L;
         }
         File dir = cacheDir != null ? cacheDir : context.getCacheDir();
+        cleanupStaleTempZips(dir);
+        ensureSenderStorageAvailable(dir);
         File zipFile = new File(dir, "p2p_batch_" + System.currentTimeMillis() + ".zip");
 
         try {
@@ -387,14 +418,14 @@ public final class FormBatch {
         }
     }
 
-    static long emitThrottledProgress(ProgressCallback onProgress, long done, long total, long lastEmitMs) {
-        if (onProgress == null) return lastEmitMs;
-        long now = System.currentTimeMillis();
-        if (done >= total || lastEmitMs == 0L || (now - lastEmitMs) >= PROGRESS_THROTTLE_MS) {
+    static long emitThrottledProgress(ProgressCallback onProgress, long done, long total, long lastEmitNs) {
+        if (onProgress == null) return lastEmitNs;
+        long now = System.nanoTime();
+        if (done >= total || lastEmitNs == 0L || (now - lastEmitNs) >= PROGRESS_THROTTLE_NS) {
             onProgress.onProgress(done, total);
             return now;
         }
-        return lastEmitMs;
+        return lastEmitNs;
     }
 
     public static Message readNext(
@@ -422,11 +453,13 @@ public final class FormBatch {
 
         if (typeByte == TYPE_MANIFEST) {
             int len = dis.readInt();
+            validateControlFrameLength(len);
             byte[] buf = new byte[len];
             dis.readFully(buf);
             return new Message.Manifest(new String(buf, StandardCharsets.UTF_8));
         } else if (typeByte == TYPE_CONFLICT_DECISION) {
             int len = dis.readInt();
+            validateControlFrameLength(len);
             byte[] buf = new byte[len];
             dis.readFully(buf);
             return new Message.ConflictDecision(new String(buf, StandardCharsets.UTF_8));
@@ -435,13 +468,18 @@ public final class FormBatch {
         } else if (typeByte == TYPE_ACK) {
             int count = dis.readInt();
             return new Message.Ack(count);
+        } else if (typeByte == TYPE_HELLO) {
+            int version = dis.readInt();
+            return new Message.Hello(version);
         } else if (typeByte == TYPE_BATCH || typeByte == TYPE_BATCH_V2) {
             long totalBytes = dis.readLong();
+            validateDeclaredBatchSize(totalBytes);
             if (onZipStarted != null) {
                 onZipStarted.onStarted(totalBytes);
             }
 
             File dir = cacheDir != null ? cacheDir : RevealApplication.getInstance().getCacheDir();
+            cleanupStaleTempZips(dir);
             long availableBytes = new StatFs(dir.getAbsolutePath()).getAvailableBytes();
             long requiredZipSpace = totalBytes + (20L * 1024L * 1024L);
             if (availableBytes < requiredZipSpace) {
@@ -455,7 +493,7 @@ public final class FormBatch {
                 byte[] buffer = new byte[BUFFER_SIZE];
                 long remaining = totalBytes;
                 long received = 0L;
-                long lastProgressEmitMs = 0L;
+                long lastProgressEmitNs = 0L;
                 try (BufferedOutputStream bos = new BufferedOutputStream(new FileOutputStream(tempZip))) {
                     while (remaining > 0) {
                         int toRead = (int) Math.min(buffer.length, remaining);
@@ -466,14 +504,15 @@ public final class FormBatch {
                         bos.write(buffer, 0, read);
                         remaining -= read;
                         received += read;
-                        lastProgressEmitMs = emitThrottledProgress(onZipProgress, received, totalBytes, lastProgressEmitMs);
+                        lastProgressEmitNs = emitThrottledProgress(onZipProgress, received, totalBytes, lastProgressEmitNs);
                     }
                 }
 
                 Map<String, Integer> importedCounts = new LinkedHashMap<>();
                 List<String> previewLines = new ArrayList<>();
                 int[] totalSavedHolder = new int[]{0};
-                List<ReceivedFormRecord> forms = new ArrayList<>();
+                List<ReceivedFormRecord> forms = Collections.emptyList();
+                long[] cumulativeDecompressed = new long[]{0L};
 
                 SQLiteDatabase db = RevealApplication.getInstance().getRepository().getWritableDatabase();
                 try (ZipFile zipFile = new ZipFile(tempZip)) {
@@ -487,8 +526,14 @@ public final class FormBatch {
                         ZipEntry jsonlEntry = zipFile.getEntry("entities/" + entityType + ".jsonl");
                         if (jsonlEntry != null) {
                             try (InputStream entryStream = zipFile.getInputStream(jsonlEntry)) {
-                                streamNdjsonChunks(entryStream, MAX_ZIP_ENTRY_BYTES, IMPORT_CHUNK_SIZE, chunk ->
-                                        importChunk(db, adapter, chunk, importedCounts, totalSavedHolder, previewLines, forms, onImportStatus)
+                                streamNdjsonChunks(
+                                        entryStream,
+                                        MAX_ZIP_ENTRY_BYTES,
+                                        cumulativeDecompressed,
+                                        MAX_TOTAL_UNCOMPRESSED_BYTES,
+                                        IMPORT_CHUNK_SIZE,
+                                        MAX_LINE_CHARS,
+                                        chunk -> importChunk(db, adapter, chunk, importedCounts, totalSavedHolder, previewLines, forms, onImportStatus)
                                 );
                             }
                             continue;
@@ -496,7 +541,9 @@ public final class FormBatch {
                         ZipEntry jsonEntry = zipFile.getEntry("entities/" + entityType + ".json");
                         if (jsonEntry != null) {
                             try (InputStream entryStream = zipFile.getInputStream(jsonEntry)) {
-                                byte[] entryBytes = readBoundedBytes(entryStream, buffer, MAX_LEGACY_JSON_ENTRY_BYTES);
+                                BoundedInputStream boundedLegacy = new BoundedInputStream(
+                                        entryStream, MAX_LEGACY_JSON_ENTRY_BYTES, cumulativeDecompressed, MAX_TOTAL_UNCOMPRESSED_BYTES);
+                                byte[] entryBytes = readBoundedBytes(boundedLegacy, buffer, MAX_LEGACY_JSON_ENTRY_BYTES);
                                 JSONArray arr = new JSONArray(new String(entryBytes, StandardCharsets.UTF_8));
                                 List<JSONObject> chunk = new ArrayList<>(Math.min(IMPORT_CHUNK_SIZE, arr.length()));
                                 long chunkBytes = 0L;
@@ -504,7 +551,7 @@ public final class FormBatch {
                                     JSONObject obj = arr.optJSONObject(i);
                                     if (obj == null) continue;
                                     chunk.add(obj);
-                                    chunkBytes += obj.toString().length();
+                                    chunkBytes += obj.optString("json", "").length() + 256L;
                                     if (chunk.size() >= IMPORT_CHUNK_SIZE || chunkBytes >= IMPORT_CHUNK_BYTES) {
                                         importChunk(db, adapter, chunk, importedCounts, totalSavedHolder, previewLines, forms, onImportStatus);
                                         chunk.clear();
@@ -517,6 +564,14 @@ public final class FormBatch {
                             }
                         }
                     }
+                } catch (OutOfMemoryError oom) {
+                    if (totalSavedHolder[0] > 0) {
+                        throw new IllegalStateException(
+                                "Partially imported (" + totalSavedHolder[0] + " records saved). Not enough memory to finish — please sync again.",
+                                oom
+                        );
+                    }
+                    throw new IllegalStateException("Not enough memory on this device to import this transfer. Try freeing RAM and syncing again.", oom);
                 } catch (Exception ex) {
                     if (totalSavedHolder[0] > 0) {
                         String detail = ex.getMessage() != null ? ex.getMessage() : "Transfer interrupted";
@@ -557,9 +612,16 @@ public final class FormBatch {
         Enumeration<? extends ZipEntry> entries = zipFile.entries();
         while (entries.hasMoreElements()) {
             ZipEntry entry = entries.nextElement();
+            String entryName = entry.getName();
             long size = entry.getSize();
             if (size > MAX_ZIP_ENTRY_BYTES) {
                 throw new IOException("Received sync data is too large to process safely on this device.");
+            }
+            if (entryName != null
+                    && entryName.startsWith("entities/")
+                    && entryName.endsWith(".json")
+                    && size > MAX_LEGACY_JSON_ENTRY_BYTES) {
+                throw new IOException("Received legacy sync entry is too large to process safely on this device.");
             }
             if (size > 0) {
                 declaredTotal += size;
@@ -588,7 +650,8 @@ public final class FormBatch {
         long expectedUncompressed = Math.max(declaredTotal, manifestUncompressed);
         if (expectedUncompressed > 0L) {
             long availableBytes = new StatFs(dir.getAbsolutePath()).getAvailableBytes();
-            long requiredForDb = expectedUncompressed + (20L * 1024L * 1024L);
+            // Account for SQLCipher DB/index/journal growth (~1.5x uncompressed text + 20 MB buffer).
+            long requiredForDb = expectedUncompressed + (expectedUncompressed / 2L) + (20L * 1024L * 1024L);
             if (availableBytes < requiredForDb) {
                 throw new IllegalStateException("Not enough storage space to import received data (need "
                         + ConnectionHolder.formatBytes(requiredForDb) + ", have "
@@ -597,9 +660,46 @@ public final class FormBatch {
         }
     }
 
+    static void validateControlFrameLength(int len) throws IOException {
+        if (len <= 0 || len > MAX_CONTROL_FRAME_BYTES) {
+            throw new IOException("Received control frame size is invalid or too large to process safely (" + len + " bytes).");
+        }
+    }
+
+    static void validateDeclaredBatchSize(long totalBytes) throws IOException {
+        if (totalBytes <= 0L || totalBytes > MAX_TOTAL_UNCOMPRESSED_BYTES) {
+            throw new IOException("Received sync data size is invalid or too large to process safely on this device.");
+        }
+    }
+
+    private static void ensureSenderStorageAvailable(File dir) {
+        if (dir == null) return;
+        long availableBytes = new StatFs(dir.getAbsolutePath()).getAvailableBytes();
+        long minRequired = 20L * 1024L * 1024L;
+        if (availableBytes < minRequired) {
+            throw new IllegalStateException("Not enough storage space to prepare sync data (need at least "
+                    + ConnectionHolder.formatBytes(minRequired) + ", have "
+                    + ConnectionHolder.formatBytes(availableBytes) + " free).");
+        }
+    }
+
+    static void cleanupStaleTempZips(File dir) {
+        if (dir == null || !dir.isDirectory()) return;
+        File[] files = dir.listFiles((d, name) ->
+                (name.startsWith("p2p_batch_") || name.startsWith("p2p_recv_")) && name.endsWith(".zip"));
+        if (files == null) return;
+        long cutoff = System.currentTimeMillis() - STALE_TEMP_ZIP_AGE_MS;
+        for (File f : files) {
+            if (f.lastModified() < cutoff) {
+                //noinspection ResultOfMethodCallIgnored
+                f.delete();
+            }
+        }
+    }
+
     /**
      * Streams NDJSON lines from {@code in} with a strict uncompressed byte cap ({@code maxBytes})
-     * and invokes {@code handler} in bounded chunks of {@code chunkSize} rows (or ~4 MB).
+     * and invokes {@code handler} in bounded chunks of {@code chunkSize} rows (or ~2 MB).
      */
     public static void streamNdjsonChunks(
             InputStream in,
@@ -607,16 +707,26 @@ public final class FormBatch {
             int chunkSize,
             NdjsonChunkHandler handler
     ) throws Exception {
+        streamNdjsonChunks(in, maxBytes, null, MAX_TOTAL_UNCOMPRESSED_BYTES, chunkSize, MAX_LINE_CHARS, handler);
+    }
+
+    static void streamNdjsonChunks(
+            InputStream in,
+            long maxEntryBytes,
+            long[] cumulativeBytes,
+            long maxTotalBytes,
+            int chunkSize,
+            int maxLineChars,
+            NdjsonChunkHandler handler
+    ) throws Exception {
         int effectiveChunk = Math.max(1, chunkSize);
-        BoundedInputStream bounded = new BoundedInputStream(in, maxBytes);
-        BufferedReader reader = new BufferedReader(new InputStreamReader(bounded, StandardCharsets.UTF_8), BUFFER_SIZE);
+        BoundedInputStream bounded = new BoundedInputStream(in, maxEntryBytes, cumulativeBytes, maxTotalBytes);
+        BoundedLineReader lineReader = new BoundedLineReader(
+                new InputStreamReader(bounded, StandardCharsets.UTF_8), BUFFER_SIZE);
         List<JSONObject> chunk = new ArrayList<>(effectiveChunk);
         long chunkBytes = 0L;
         String line;
-        while ((line = reader.readLine()) != null) {
-            if (line.length() > MAX_LINE_CHARS) {
-                throw new IOException("Received sync data contains a record that is too large to process safely.");
-            }
+        while ((line = lineReader.readLine(maxLineChars)) != null) {
             String trimmed = line.trim();
             if (trimmed.isEmpty()) continue;
             chunk.add(new JSONObject(trimmed));
@@ -630,6 +740,96 @@ public final class FormBatch {
         if (!chunk.isEmpty()) {
             handler.onChunk(chunk);
             chunk.clear();
+        }
+    }
+
+    private static final class BoundedLineReader {
+        private final InputStreamReader reader;
+        private final char[] buf;
+        private int pos = 0;
+        private int limit = 0;
+
+        BoundedLineReader(InputStreamReader reader, int bufferChars) {
+            this.reader = reader;
+            this.buf = new char[Math.max(1024, bufferChars)];
+        }
+
+        String readLine(int maxChars) throws IOException {
+            StringBuilder sb = null;
+            boolean sawAny = false;
+            while (true) {
+                if (pos >= limit) {
+                    int n = reader.read(buf, 0, buf.length);
+                    if (n == -1) {
+                        if (!sawAny) return null;
+                        return sb != null ? sb.toString() : "";
+                    }
+                    pos = 0;
+                    limit = n;
+                }
+                sawAny = true;
+                int start = pos;
+                int nl = -1;
+                for (int i = pos; i < limit; i++) {
+                    if (buf[i] == '\n') {
+                        nl = i;
+                        break;
+                    }
+                }
+                int end = (nl >= 0) ? nl : limit;
+                pos = (nl >= 0) ? (nl + 1) : limit;
+
+                int segLen = end - start;
+                if (segLen > 0 && buf[end - 1] == '\r') {
+                    segLen--;
+                }
+                if (segLen > 0) {
+                    if (sb == null && nl >= 0 && !containsCarriageReturn(buf, start, segLen)) {
+                        if (segLen > maxChars) {
+                            throw new IOException("Received sync data contains a record that is too large to process safely.");
+                        }
+                        return new String(buf, start, segLen);
+                    }
+                    if (sb == null) {
+                        sb = new StringBuilder(Math.min(Math.max(segLen, 128), maxChars));
+                    }
+                    appendWithoutCr(sb, buf, start, segLen, maxChars);
+                }
+                if (nl >= 0) {
+                    return sb != null ? sb.toString() : "";
+                }
+            }
+        }
+
+        private static boolean containsCarriageReturn(char[] b, int offset, int len) {
+            for (int i = offset, end = offset + len; i < end; i++) {
+                if (b[i] == '\r') return true;
+            }
+            return false;
+        }
+
+        private static void appendWithoutCr(StringBuilder sb, char[] b, int offset, int len, int maxChars) throws IOException {
+            int segStart = offset;
+            int end = offset + len;
+            for (int i = offset; i < end; i++) {
+                if (b[i] == '\r') {
+                    int chunkLen = i - segStart;
+                    if (chunkLen > 0) {
+                        if (sb.length() + chunkLen > maxChars) {
+                            throw new IOException("Received sync data contains a record that is too large to process safely.");
+                        }
+                        sb.append(b, segStart, chunkLen);
+                    }
+                    segStart = i + 1;
+                }
+            }
+            int tailLen = end - segStart;
+            if (tailLen > 0) {
+                if (sb.length() + tailLen > maxChars) {
+                    throw new IOException("Received sync data contains a record that is too large to process safely.");
+                }
+                sb.append(b, segStart, tailLen);
+            }
         }
     }
 
@@ -678,11 +878,6 @@ public final class FormBatch {
                     previewLines.add("• [" + adapter.getDisplayLabel() + "] " + label
                             + (extra.isEmpty() ? "" : " (" + extra + ")"));
                 }
-                if ("event".equals(adapter.getEntityType()) && forms.size() < MAX_PREVIEW_LINES) {
-                    String json = obj.optString("json", "");
-                    String locId = obj.optString("locationId", "");
-                    forms.add(new ReceivedFormRecord(id, json, locId, locId));
-                }
             }
             db.setTransactionSuccessful();
             if (onImportStatus != null) {
@@ -697,22 +892,36 @@ public final class FormBatch {
     }
 
     private static final class BoundedInputStream extends FilterInputStream {
-        private final long maxBytes;
-        private long bytesRead = 0L;
+        private final long maxEntryBytes;
+        private final long[] cumulativeBytes;
+        private final long maxTotalBytes;
+        private long entryBytesRead = 0L;
 
-        BoundedInputStream(InputStream in, long maxBytes) {
+        BoundedInputStream(InputStream in, long maxEntryBytes, long[] cumulativeBytes, long maxTotalBytes) {
             super(in);
-            this.maxBytes = maxBytes;
+            this.maxEntryBytes = maxEntryBytes;
+            this.cumulativeBytes = cumulativeBytes;
+            this.maxTotalBytes = maxTotalBytes;
+        }
+
+        private void account(long delta) throws IOException {
+            entryBytesRead += delta;
+            if (entryBytesRead > maxEntryBytes) {
+                throw new IOException("Received sync data is too large to process safely on this device.");
+            }
+            if (cumulativeBytes != null) {
+                cumulativeBytes[0] += delta;
+                if (cumulativeBytes[0] > maxTotalBytes) {
+                    throw new IOException("Received sync data is too large to process safely on this device.");
+                }
+            }
         }
 
         @Override
         public int read() throws IOException {
             int b = super.read();
             if (b != -1) {
-                bytesRead++;
-                if (bytesRead > maxBytes) {
-                    throw new IOException("Received sync data is too large to process safely on this device.");
-                }
+                account(1L);
             }
             return b;
         }
@@ -721,10 +930,7 @@ public final class FormBatch {
         public int read(byte[] b, int off, int len) throws IOException {
             int r = super.read(b, off, len);
             if (r > 0) {
-                bytesRead += r;
-                if (bytesRead > maxBytes) {
-                    throw new IOException("Received sync data is too large to process safely on this device.");
-                }
+                account(r);
             }
             return r;
         }

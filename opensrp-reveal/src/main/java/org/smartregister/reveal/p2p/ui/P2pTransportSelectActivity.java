@@ -1,23 +1,39 @@
 package org.smartregister.reveal.p2p.ui;
 
+import android.animation.ValueAnimator;
 import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
+import android.util.DisplayMetrics;
 import android.view.LayoutInflater;
 import android.view.View;
-import android.widget.Toast;
+import android.view.ViewGroup;
+import android.view.animation.DecelerateInterpolator;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.TextView;
 
+import androidx.annotation.DrawableRes;
+import androidx.annotation.NonNull;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.recyclerview.widget.LinearLayoutManager;
+import androidx.recyclerview.widget.LinearSmoothScroller;
+import androidx.recyclerview.widget.PagerSnapHelper;
+import androidx.recyclerview.widget.RecyclerView;
+
+import com.google.android.material.bottomsheet.BottomSheetBehavior;
+import com.google.android.material.bottomsheet.BottomSheetDialog;
+import com.google.android.material.button.MaterialButton;
 
 import org.smartregister.reveal.R;
-import org.smartregister.reveal.p2p.sync.P2pSyncRepository;
 import org.smartregister.reveal.p2p.transport.ConnectionHolder;
 import org.smartregister.reveal.p2p.util.PermissionUtil;
 import org.smartregister.reveal.p2p.util.PermissionUtil.Need;
 
+import java.util.Arrays;
 import java.util.List;
 
 public class P2pTransportSelectActivity extends AppCompatActivity {
@@ -37,45 +53,6 @@ public class P2pTransportSelectActivity extends AppCompatActivity {
                 startActivity(new Intent(this, P2pMyFormsActivity.class))
         );
 
-        findViewById(R.id.btnSimulateConflict).setOnClickListener(v -> {
-            String[] options = new String[]{
-                    "Host Conflict Edit (Sprayed)",
-                    "Worker Conflict Edit (Not Sprayed)",
-                    "Dummy Sync Data (Structure + Task + Event)",
-                    "Stress Test Data (~600 MB / 30,000 Events)"
-            };
-            new AlertDialog.Builder(this)
-                    .setTitle("QA Test Data Generator")
-                    .setItems(options, (dialog, which) -> {
-                        List<P2pSyncRepository.QaPlanTarget> targets = P2pSyncRepository.getQaPlanTargets();
-                        if (targets.size() > 1) {
-                            String[] planLabels = new String[targets.size()];
-                            for (int i = 0; i < targets.size(); i++) {
-                                P2pSyncRepository.QaPlanTarget t = targets.get(i);
-                                planLabels[i] = t.planTitle + " (" + t.locationName + ")";
-                            }
-                            new AlertDialog.Builder(this)
-                                    .setTitle("Select Common Plan & Area")
-                                    .setItems(planLabels, (d2, idx) -> {
-                                        P2pSyncRepository.QaPlanTarget t = targets.get(idx);
-                                        runQaAction(which, t.planId, t.locationId, t.locationName);
-                                    })
-                                    .setNegativeButton("Cancel", null)
-                                    .show();
-                        } else {
-                            P2pSyncRepository.QaPlanTarget t = targets.isEmpty() ? null : targets.get(0);
-                            runQaAction(
-                                    which,
-                                    t != null ? t.planId : null,
-                                    t != null ? t.locationId : null,
-                                    t != null ? t.locationName : null
-                            );
-                        }
-                    })
-                    .setNegativeButton("Cancel", null)
-                    .show();
-        });
-
         findViewById(R.id.btnHotspotShowQr).setOnClickListener(v ->
                 permissionRequester.request(Need.HOTSPOT, granted -> {
                     if (granted) {
@@ -93,6 +70,8 @@ public class P2pTransportSelectActivity extends AppCompatActivity {
                     }
                 })
         );
+
+        findViewById(R.id.btnHotspotTutorial).setOnClickListener(v -> showTutorialBottomSheet(TUTORIAL_SLIDES));
 
         findViewById(R.id.btnBtShowQr).setOnClickListener(v ->
                 permissionRequester.request(Need.BLUETOOTH, granted -> {
@@ -120,6 +99,10 @@ public class P2pTransportSelectActivity extends AppCompatActivity {
                                 .putExtra(ConnectActivity.EXTRA_MODE, ConnectActivity.BT_MANUAL));
                     }
                 })
+        );
+
+        findViewById(R.id.btnBluetoothTutorial).setOnClickListener(v ->
+                showTutorialBottomSheet(BLUETOOTH_TUTORIAL_SLIDES)
         );
     }
 
@@ -163,34 +146,285 @@ public class P2pTransportSelectActivity extends AppCompatActivity {
         dialog.show();
     }
 
-    private void runQaAction(int which, String planId, String locId, String locName) {
-        if (which == 3) {
-            android.app.ProgressDialog pd = new android.app.ProgressDialog(this);
-            pd.setTitle("Generating Stress Test Data");
-            pd.setMessage("Creating 30,000 events (~600 MB)...");
-            pd.setCancelable(false);
-            pd.show();
-            new Thread(() -> {
-                P2pSyncRepository.QaResult res = P2pSyncRepository.createStressTestEvents(
-                        planId, locId, locName, 30000, 21000,
-                        (created, total) -> runOnUiThread(() ->
-                                pd.setMessage("Created " + created + " / " + total + " events..."))
-                );
-                runOnUiThread(() -> {
-                    if (!isFinishing()) pd.dismiss();
-                    Toast.makeText(this, res.message, Toast.LENGTH_LONG).show();
-                });
-            }, "qa-stress-gen").start();
-            return;
+    // Static tutorial slides — replace imageResId and text with your own screenshots/copy.
+    private static final List<TutorialSlide> TUTORIAL_SLIDES = Arrays.asList(
+            new TutorialSlide(
+                    R.drawable.ic_tutorial_bt_1,
+                    "On the first phone, tap \"Start hotspot and show QR"
+            ),    new TutorialSlide(
+                    R.drawable.ic_tutorial_direction,
+                    "On the first phone, tap \"Choose 2-Way to sync both phones, or 1-Way to send only."
+            ),
+            new TutorialSlide(
+                    R.drawable.ic_tutorial_qr,
+                    "On the first phone, tap \"Keep this QR code screen open on the first phone to connect."
+            ),
+
+            new TutorialSlide(
+                    R.drawable.ic_tutorial_scan_wifi,
+                    "On the second phone, tap \"Scan QR to join"
+            ),
+            new TutorialSlide(
+                    R.drawable.ic_tutorial_scan,
+                    "\"Point the camera at the QR code on the first phone to connect."
+            ),
+            new TutorialSlide(
+                    R.drawable.ic_tutorial_syncing,
+                    "Syncing in progress — keep both phones close until it finishes."
+            ),
+            new TutorialSlide(
+                    R.drawable.ic_tutorial_sync_complete,
+                    "Sync complete! Review the summary dialog and tap OK to finish."
+            )
+    );
+
+    // Static Bluetooth tutorial slides — replace imageResId and text with your own screenshots/copy.
+    private static final List<TutorialSlide> BLUETOOTH_TUTORIAL_SLIDES = Arrays.asList(
+            new TutorialSlide(
+                    R.drawable.ic_tutorial_bt_1,
+                    "Under Bluetooth on the first phone, tap Wait for connection and show QR."
+            ),
+            new TutorialSlide(
+                    R.drawable.ic_tutorial_direction,
+                    "Choose 2-Way to sync both phones, or 1-Way to send only."
+            ),
+            new TutorialSlide(
+                    R.drawable.ic_tutorial_qr,
+                    "Keep this QR code screen open on the first phone to connect."
+            ),
+            new TutorialSlide(
+                    R.drawable.ic_tutorial_scanbt_1,
+                    "On the second phone, tap Scan QR to connect or select Bluetooth device manually."
+            ),
+            new TutorialSlide(
+                    R.drawable.ic_tutorial_scan,
+                    "If using QR, point the camera at the QR code on the first phone to connect."
+            ),
+            new TutorialSlide(
+                    R.drawable.ic_tutorial_bt_manual,
+                    "Under Bluetooth on the second phone, tap No QR? Select Bluetooth device manually."
+            ),
+            new TutorialSlide(
+                    R.drawable.ic_tutorial_bt_manualslct,
+                    "Select the first phone from the Bluetooth device list to connect."
+            ),
+
+            new TutorialSlide(
+                    R.drawable.ic_tutorial_syncing,
+                    "Syncing in progress over Bluetooth — keep both phones close until it finishes."
+            ),
+            new TutorialSlide(
+                    R.drawable.ic_tutorial_sync_complete,
+                    "Sync complete! Review the summary dialog and tap OK to finish."
+            )
+    );
+
+    private void showTutorialBottomSheet(List<TutorialSlide> slides) {
+        BottomSheetDialog sheet = new BottomSheetDialog(this);
+        View view = LayoutInflater.from(this).inflate(R.layout.bottom_sheet_p2p_tutorial, null);
+        sheet.setContentView(view);
+
+        sheet.setOnShowListener(d -> {
+            View bottomSheet = sheet.findViewById(com.google.android.material.R.id.design_bottom_sheet);
+            if (bottomSheet != null) {
+                bottomSheet.setBackgroundColor(Color.TRANSPARENT);
+                BottomSheetBehavior.from(bottomSheet).setState(BottomSheetBehavior.STATE_EXPANDED);
+            }
+        });
+
+        RecyclerView rv = view.findViewById(R.id.rvTutorialSlides);
+        TextView tvCounter = view.findViewById(R.id.tvTutorialCounter);
+        LinearLayout dotsContainer = view.findViewById(R.id.tutorialDotsContainer);
+        MaterialButton btnNext = view.findViewById(R.id.btnTutorialNext);
+        view.findViewById(R.id.btnTutorialClose).setOnClickListener(v -> sheet.dismiss());
+
+        LinearLayoutManager lm = new LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false);
+        rv.setLayoutManager(lm);
+        rv.setAdapter(new TutorialAdapter(slides));
+        PagerSnapHelper snapHelper = new PagerSnapHelper();
+        snapHelper.attachToRecyclerView(rv);
+
+        int total = slides.size();
+        final int[] currentPos = new int[]{0};
+
+        setupTutorialDots(dotsContainer, total);
+
+        Runnable updateIndicators = () -> {
+            int pos = currentPos[0];
+            tvCounter.setText((pos + 1) + " / " + total);
+            btnNext.setText(pos >= total - 1 ? "Done" : "Next");
+            updateTutorialDots(dotsContainer, pos);
+        };
+        updateIndicators.run();
+
+        rv.addOnScrollListener(new RecyclerView.OnScrollListener() {
+            @Override
+            public void onScrolled(@NonNull RecyclerView recyclerView, int dx, int dy) {
+                int rvWidth = recyclerView.getWidth();
+                if (rvWidth <= 0) return;
+                float rvCenter = rvWidth / 2f;
+                for (int i = 0; i < lm.getChildCount(); i++) {
+                    View child = lm.getChildAt(i);
+                    if (child == null) continue;
+                    float childCenter = (child.getLeft() + child.getRight()) / 2f;
+                    float dist = Math.min(1f, Math.abs(rvCenter - childCenter) / rvWidth);
+                    float scale = 1f - 0.06f * dist;
+                    float alpha = 1f - 0.45f * dist;
+                    child.setScaleX(scale);
+                    child.setScaleY(scale);
+                    child.setAlpha(alpha);
+                }
+            }
+
+            @Override
+            public void onScrollStateChanged(@NonNull RecyclerView recyclerView, int newState) {
+                if (newState == RecyclerView.SCROLL_STATE_IDLE) {
+                    View snapped = snapHelper.findSnapView(lm);
+                    if (snapped != null) {
+                        int snappedPos = lm.getPosition(snapped);
+                        if (snappedPos != currentPos[0]) {
+                            currentPos[0] = snappedPos;
+                            updateIndicators.run();
+                        }
+                    }
+                }
+            }
+        });
+
+        btnNext.setOnClickListener(v -> {
+            if (currentPos[0] < total - 1) {
+                currentPos[0]++;
+                LinearSmoothScroller smoothScroller = new LinearSmoothScroller(this) {
+                    @Override
+                    protected float calculateSpeedPerPixel(DisplayMetrics displayMetrics) {
+                        return 75f / displayMetrics.densityDpi;
+                    }
+                };
+                smoothScroller.setTargetPosition(currentPos[0]);
+                lm.startSmoothScroll(smoothScroller);
+                updateIndicators.run();
+            } else {
+                sheet.dismiss();
+            }
+        });
+
+        sheet.show();
+    }
+
+    private void setupTutorialDots(LinearLayout dotsContainer, int count) {
+        dotsContainer.removeAllViews();
+        int size = dpToPx(8);
+        int margin = dpToPx(3);
+        for (int i = 0; i < count; i++) {
+            View dot = new View(this);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(size, size);
+            lp.setMarginStart(margin);
+            lp.setMarginEnd(margin);
+            dot.setLayoutParams(lp);
+            dot.setBackgroundResource(R.drawable.bg_dot_inactive);
+            dotsContainer.addView(dot);
         }
-        P2pSyncRepository.QaResult result;
-        if (which == 0) {
-            result = P2pSyncRepository.createDummyConflict(true, planId, locId);
-        } else if (which == 1) {
-            result = P2pSyncRepository.createDummyConflict(false, planId, locId);
-        } else {
-            result = P2pSyncRepository.createDummySyncData(planId, locId, locName);
+    }
+
+    private void updateTutorialDots(LinearLayout dotsContainer, int selected) {
+        DecelerateInterpolator interpolator = new DecelerateInterpolator();
+        for (int i = 0; i < dotsContainer.getChildCount(); i++) {
+            View dot = dotsContainer.getChildAt(i);
+            boolean active = (i == selected);
+            dot.setBackgroundResource(active ? R.drawable.bg_dot_active : R.drawable.bg_dot_inactive);
+            LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) dot.getLayoutParams();
+            int targetWidth = dpToPx(active ? 24 : 8);
+            if (lp.width == targetWidth) continue;
+            if (dot.getTag() instanceof ValueAnimator) {
+                ((ValueAnimator) dot.getTag()).cancel();
+            }
+            ValueAnimator animator = ValueAnimator.ofInt(lp.width, targetWidth);
+            animator.setDuration(220L);
+            animator.setInterpolator(interpolator);
+            animator.addUpdateListener(anim -> {
+                LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) dot.getLayoutParams();
+                params.width = (int) anim.getAnimatedValue();
+                dot.setLayoutParams(params);
+            });
+            dot.setTag(animator);
+            animator.start();
         }
-        Toast.makeText(this, result.message, Toast.LENGTH_SHORT).show();
+    }
+
+    private int dpToPx(int dp) {
+        return (int) (dp * getResources().getDisplayMetrics().density);
+    }
+
+    /*
+    private void updateTutorialDots(LinearLayout container, int activeIndex, int total) {
+        container.removeAllViews();
+        float density = getResources().getDisplayMetrics().density;
+        int sizeActive = (int) (18 * density);
+        int sizeInactive = (int) (7 * density);
+        int height = (int) (7 * density);
+        int margin = (int) (4 * density);
+        for (int i = 0; i < total; i++) {
+            View dot = new View(this);
+            boolean active = (i == activeIndex);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(active ? sizeActive : sizeInactive, height);
+            lp.setMargins(0, 0, margin, 0);
+            dot.setLayoutParams(lp);
+            GradientDrawable bg = new GradientDrawable();
+            bg.setCornerRadius(height / 2f);
+            bg.setColor(active ? Color.parseColor("#1D4ED8") : Color.parseColor("#CBD5E1"));
+            dot.setBackground(bg);
+            container.addView(dot);
+        }
+    }
+    */
+
+    private static final class TutorialSlide {
+        @DrawableRes
+        final int imageResId;
+        final String text;
+
+        TutorialSlide(@DrawableRes int imageResId, String text) {
+            this.imageResId = imageResId;
+            this.text = text;
+        }
+    }
+
+    private static final class TutorialAdapter extends RecyclerView.Adapter<TutorialAdapter.SlideVH> {
+        private final List<TutorialSlide> slides;
+
+        TutorialAdapter(List<TutorialSlide> slides) {
+            this.slides = slides;
+        }
+
+        @NonNull
+        @Override
+        public SlideVH onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
+            View item = LayoutInflater.from(parent.getContext())
+                    .inflate(R.layout.item_p2p_tutorial_slide, parent, false);
+            return new SlideVH(item);
+        }
+
+        @Override
+        public void onBindViewHolder(@NonNull SlideVH holder, int position) {
+            TutorialSlide slide = slides.get(position);
+            holder.ivImage.setImageResource(slide.imageResId);
+            holder.tvText.setText(slide.text);
+        }
+
+        @Override
+        public int getItemCount() {
+            return slides.size();
+        }
+
+        static final class SlideVH extends RecyclerView.ViewHolder {
+            final ImageView ivImage;
+            final TextView tvText;
+
+            SlideVH(@NonNull View itemView) {
+                super(itemView);
+                ivImage = itemView.findViewById(R.id.ivTutorialImage);
+                tvText = itemView.findViewById(R.id.tvTutorialText);
+            }
+        }
     }
 }

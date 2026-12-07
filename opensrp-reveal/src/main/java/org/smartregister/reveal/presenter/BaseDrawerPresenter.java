@@ -451,7 +451,9 @@ public class BaseDrawerPresenter implements BaseDrawerContract.Presenter {
             TextView p2pBtn = headerView.findViewById(R.id.btn_navMenu_p2pSyncBtn);
             if (p2pBtn != null) {
                 boolean inProgress = RevealApplication.getInstance().getContext().allSharedPreferences().fetchIsSyncInProgress();
-                boolean ready = !inProgress && totalSyncProgress == 100;
+                View progressBar = activity.findViewById(R.id.sync_progress_bar);
+                boolean barVisible = progressBar != null && progressBar.getVisibility() == View.VISIBLE;
+                boolean ready = !inProgress && !barVisible && totalSyncProgress == 100;
                 p2pBtn.setAlpha(ready ? 1.0f : 0.45f);
             }
         }
