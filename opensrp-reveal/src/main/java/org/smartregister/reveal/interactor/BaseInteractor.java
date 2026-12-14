@@ -768,6 +768,15 @@ private void saveRegisterStructureForm(JSONObject jsonForm) {
                 structure.setProperties(properties);
                 structure.setSyncStatus(BaseRepository.TYPE_Created);
                 structureRepository.addOrUpdate(structure);
+                android.util.Log.d(
+                        "SYNC_TRACE_RVL",
+                        "[STRUCTURE_CREATE_LOCAL] Saved structure id=" + structure.getId()
+                                + " uid=" + properties.getUid()
+                                + " parentId=" + operationalAreaId
+                                + " planIdentifier=" + planIdentifier
+                                + " type=" + structureType
+                                + " status=" + properties.getStatus()
+                                + " syncStatus=" + structure.getSyncStatus());
                 revealApplication.setSynced(false);
                 Context applicationContext = revealApplication.getApplicationContext();
                 Task task = null;

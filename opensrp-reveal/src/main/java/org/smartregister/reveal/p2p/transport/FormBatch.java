@@ -218,8 +218,10 @@ public final class FormBatch {
     }
 
     /**
-     * Streams planned entities as NDJSON ({@code entities/<type>.jsonl}) directly from SQLite cursors
-     * into a ZIP archive and sends it to all target peers, avoiding large in-memory {@link JSONArray}s.
+     * Streams planned entities as NDJSON ({@code entities/<type>.jsonl}) directly
+     * from SQLite cursors
+     * into a ZIP archive and sends it to all target peers, avoiding large in-memory
+     * {@link JSONArray}s.
      */
     public static SendResult sendPlannedItemsToAll(
             Context context,
@@ -229,15 +231,15 @@ public final class FormBatch {
             PackStepCallback onPack,
             ZipCreatedCallback onZipCreated,
             PeerStreamStartCallback onPeerStreamStart,
-            ProgressCallback onProgress
-    ) throws Exception {
+            ProgressCallback onProgress) throws Exception {
         if (targets == null || targets.isEmpty() || itemsToSend == null || itemsToSend.isEmpty()) {
             return new SendResult(0L, Collections.emptyMap());
         }
 
         Map<String, Set<String>> idsByType = new HashMap<>();
         for (P2pSyncMetaItem item : itemsToSend) {
-            if (item == null || item.getEntityId() == null) continue;
+            if (item == null || item.getEntityId() == null)
+                continue;
             idsByType.computeIfAbsent(item.getEntityType(), k -> new LinkedHashSet<>()).add(item.getEntityId());
         }
 
@@ -259,15 +261,17 @@ public final class FormBatch {
 
             Map<String, Integer> sentCounts = new LinkedHashMap<>();
             JSONObject countsObj = new JSONObject();
-            final long[] totalUncompressedBytes = new long[]{0L};
+            final long[] totalUncompressedBytes = new long[] { 0L };
             SQLiteDatabase db = P2pSyncRepository.getWritableDatabase();
 
             try (ZipOutputStream zos = new ZipOutputStream(new BufferedOutputStream(new FileOutputStream(zipFile)))) {
                 zos.setLevel(Deflater.BEST_SPEED);
-                BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(zos, StandardCharsets.UTF_8), BUFFER_SIZE);
+                BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(zos, StandardCharsets.UTF_8),
+                        BUFFER_SIZE);
                 for (P2pEntityAdapter adapter : P2pEntityRegistry.adaptersSortedByOrder()) {
                     Set<String> idSet = idsByType.get(adapter.getEntityType());
-                    if (idSet == null || idSet.isEmpty()) continue;
+                    if (idSet == null || idSet.isEmpty())
+                        continue;
                     List<String> ids = new ArrayList<>(idSet);
 
                     if (onPack != null) {
@@ -275,7 +279,7 @@ public final class FormBatch {
                     }
 
                     zos.putNextEntry(new ZipEntry("entities/" + adapter.getEntityType() + ".jsonl"));
-                    final int[] rowCount = new int[]{0};
+                    final int[] rowCount = new int[] { 0 };
                     adapter.exportRowsStream(db, ids, row -> {
                         String line = row.toString();
                         writer.write(line);
@@ -309,7 +313,7 @@ public final class FormBatch {
             return new SendResult(totalBytes, sentCounts);
         } finally {
             try {
-                //noinspection ResultOfMethodCallIgnored
+                // noinspection ResultOfMethodCallIgnored
                 zipFile.delete();
             } catch (Exception ignored) {
             }
@@ -324,8 +328,7 @@ public final class FormBatch {
             PackStepCallback onPack,
             ZipCreatedCallback onZipCreated,
             PeerStreamStartCallback onPeerStreamStart,
-            ProgressCallback onProgress
-    ) throws Exception {
+            ProgressCallback onProgress) throws Exception {
         if (targets == null || targets.isEmpty()) {
             return 0L;
         }
@@ -348,7 +351,8 @@ public final class FormBatch {
                 for (Map.Entry<String, JSONArray> entry : entitiesByType.entrySet()) {
                     String entityType = entry.getKey();
                     JSONArray arr = entry.getValue();
-                    if (arr == null || arr.length() == 0) continue;
+                    if (arr == null || arr.length() == 0)
+                        continue;
 
                     countsObj.put(entityType, arr.length());
                     if (onPack != null) {
@@ -375,7 +379,7 @@ public final class FormBatch {
             return totalBytes;
         } finally {
             try {
-                //noinspection ResultOfMethodCallIgnored
+                // noinspection ResultOfMethodCallIgnored
                 zipFile.delete();
             } catch (Exception ignored) {
             }
@@ -388,8 +392,7 @@ public final class FormBatch {
             byte frameType,
             List<Connection> targets,
             PeerStreamStartCallback onPeerStreamStart,
-            ProgressCallback onProgress
-    ) throws Exception {
+            ProgressCallback onProgress) throws Exception {
         byte[] buffer = new byte[BUFFER_SIZE];
         int totalPeers = targets.size();
         for (int i = 0; i < totalPeers; i++) {
@@ -419,7 +422,8 @@ public final class FormBatch {
     }
 
     static long emitThrottledProgress(ProgressCallback onProgress, long done, long total, long lastEmitNs) {
-        if (onProgress == null) return lastEmitNs;
+        if (onProgress == null)
+            return lastEmitNs;
         long now = System.nanoTime();
         if (done >= total || lastEmitNs == 0L || (now - lastEmitNs) >= PROGRESS_THROTTLE_NS) {
             onProgress.onProgress(done, total);
@@ -432,8 +436,7 @@ public final class FormBatch {
             DataInputStream dis,
             File cacheDir,
             ZipStartedCallback onZipStarted,
-            ProgressCallback onZipProgress
-    ) throws Exception {
+            ProgressCallback onZipProgress) throws Exception {
         return readNext(dis, cacheDir, onZipStarted, onZipProgress, null);
     }
 
@@ -442,8 +445,7 @@ public final class FormBatch {
             File cacheDir,
             ZipStartedCallback onZipStarted,
             ProgressCallback onZipProgress,
-            PackStepCallback onImportStatus
-    ) throws Exception {
+            PackStepCallback onImportStatus) throws Exception {
         int typeByte;
         try {
             typeByte = dis.readByte();
@@ -504,15 +506,16 @@ public final class FormBatch {
                         bos.write(buffer, 0, read);
                         remaining -= read;
                         received += read;
-                        lastProgressEmitNs = emitThrottledProgress(onZipProgress, received, totalBytes, lastProgressEmitNs);
+                        lastProgressEmitNs = emitThrottledProgress(onZipProgress, received, totalBytes,
+                                lastProgressEmitNs);
                     }
                 }
 
                 Map<String, Integer> importedCounts = new LinkedHashMap<>();
                 List<String> previewLines = new ArrayList<>();
-                int[] totalSavedHolder = new int[]{0};
+                int[] totalSavedHolder = new int[] { 0 };
                 List<ReceivedFormRecord> forms = Collections.emptyList();
-                long[] cumulativeDecompressed = new long[]{0L};
+                long[] cumulativeDecompressed = new long[] { 0L };
 
                 SQLiteDatabase db = RevealApplication.getInstance().getRepository().getWritableDatabase();
                 try (ZipFile zipFile = new ZipFile(tempZip)) {
@@ -533,8 +536,8 @@ public final class FormBatch {
                                         MAX_TOTAL_UNCOMPRESSED_BYTES,
                                         IMPORT_CHUNK_SIZE,
                                         MAX_LINE_CHARS,
-                                        chunk -> importChunk(db, adapter, chunk, importedCounts, totalSavedHolder, previewLines, forms, onImportStatus)
-                                );
+                                        chunk -> importChunk(db, adapter, chunk, importedCounts, totalSavedHolder,
+                                                previewLines, forms, onImportStatus));
                             }
                             continue;
                         }
@@ -542,24 +545,29 @@ public final class FormBatch {
                         if (jsonEntry != null) {
                             try (InputStream entryStream = zipFile.getInputStream(jsonEntry)) {
                                 BoundedInputStream boundedLegacy = new BoundedInputStream(
-                                        entryStream, MAX_LEGACY_JSON_ENTRY_BYTES, cumulativeDecompressed, MAX_TOTAL_UNCOMPRESSED_BYTES);
-                                byte[] entryBytes = readBoundedBytes(boundedLegacy, buffer, MAX_LEGACY_JSON_ENTRY_BYTES);
+                                        entryStream, MAX_LEGACY_JSON_ENTRY_BYTES, cumulativeDecompressed,
+                                        MAX_TOTAL_UNCOMPRESSED_BYTES);
+                                byte[] entryBytes = readBoundedBytes(boundedLegacy, buffer,
+                                        MAX_LEGACY_JSON_ENTRY_BYTES);
                                 JSONArray arr = new JSONArray(new String(entryBytes, StandardCharsets.UTF_8));
                                 List<JSONObject> chunk = new ArrayList<>(Math.min(IMPORT_CHUNK_SIZE, arr.length()));
                                 long chunkBytes = 0L;
                                 for (int i = 0; i < arr.length(); i++) {
                                     JSONObject obj = arr.optJSONObject(i);
-                                    if (obj == null) continue;
+                                    if (obj == null)
+                                        continue;
                                     chunk.add(obj);
                                     chunkBytes += obj.optString("json", "").length() + 256L;
                                     if (chunk.size() >= IMPORT_CHUNK_SIZE || chunkBytes >= IMPORT_CHUNK_BYTES) {
-                                        importChunk(db, adapter, chunk, importedCounts, totalSavedHolder, previewLines, forms, onImportStatus);
+                                        importChunk(db, adapter, chunk, importedCounts, totalSavedHolder, previewLines,
+                                                forms, onImportStatus);
                                         chunk.clear();
                                         chunkBytes = 0L;
                                     }
                                 }
                                 if (!chunk.isEmpty()) {
-                                    importChunk(db, adapter, chunk, importedCounts, totalSavedHolder, previewLines, forms, onImportStatus);
+                                    importChunk(db, adapter, chunk, importedCounts, totalSavedHolder, previewLines,
+                                            forms, onImportStatus);
                                 }
                             }
                         }
@@ -567,18 +575,20 @@ public final class FormBatch {
                 } catch (OutOfMemoryError oom) {
                     if (totalSavedHolder[0] > 0) {
                         throw new IllegalStateException(
-                                "Partially imported (" + totalSavedHolder[0] + " records saved). Not enough memory to finish — please sync again.",
-                                oom
-                        );
+                                "Partially imported (" + totalSavedHolder[0]
+                                        + " records saved). Not enough memory to finish — please sync again.",
+                                oom);
                     }
-                    throw new IllegalStateException("Not enough memory on this device to import this transfer. Try freeing RAM and syncing again.", oom);
+                    throw new IllegalStateException(
+                            "Not enough memory on this device to import this transfer. Try freeing RAM and syncing again.",
+                            oom);
                 } catch (Exception ex) {
                     if (totalSavedHolder[0] > 0) {
                         String detail = ex.getMessage() != null ? ex.getMessage() : "Transfer interrupted";
                         throw new IllegalStateException(
-                                "Partially imported (" + totalSavedHolder[0] + " records saved). Please sync again to finish: " + detail,
-                                ex
-                        );
+                                "Partially imported (" + totalSavedHolder[0]
+                                        + " records saved). Please sync again to finish: " + detail,
+                                ex);
                     }
                     throw ex;
                 }
@@ -589,7 +599,8 @@ public final class FormBatch {
 
                 StringBuilder summarySb = new StringBuilder();
                 for (Map.Entry<String, Integer> e : importedCounts.entrySet()) {
-                    if (summarySb.length() > 0) summarySb.append(", ");
+                    if (summarySb.length() > 0)
+                        summarySb.append(", ");
                     summarySb.append(e.getValue()).append(" ").append(e.getKey());
                 }
                 String summaryText = summarySb.length() > 0 ? summarySb.toString() : (totalSaved + " records");
@@ -597,7 +608,7 @@ public final class FormBatch {
                 return new Message.Batch(totalSaved, totalBytes, forms, summaryText);
             } finally {
                 try {
-                    //noinspection ResultOfMethodCallIgnored
+                    // noinspection ResultOfMethodCallIgnored
                     tempZip.delete();
                 } catch (Exception ignored) {
                 }
@@ -650,7 +661,8 @@ public final class FormBatch {
         long expectedUncompressed = Math.max(declaredTotal, manifestUncompressed);
         if (expectedUncompressed > 0L) {
             long availableBytes = new StatFs(dir.getAbsolutePath()).getAvailableBytes();
-            // Account for SQLCipher DB/index/journal growth (~1.5x uncompressed text + 20 MB buffer).
+            // Account for SQLCipher DB/index/journal growth (~1.5x uncompressed text + 20
+            // MB buffer).
             long requiredForDb = expectedUncompressed + (expectedUncompressed / 2L) + (20L * 1024L * 1024L);
             if (availableBytes < requiredForDb) {
                 throw new IllegalStateException("Not enough storage space to import received data (need "
@@ -662,7 +674,8 @@ public final class FormBatch {
 
     static void validateControlFrameLength(int len) throws IOException {
         if (len <= 0 || len > MAX_CONTROL_FRAME_BYTES) {
-            throw new IOException("Received control frame size is invalid or too large to process safely (" + len + " bytes).");
+            throw new IOException(
+                    "Received control frame size is invalid or too large to process safely (" + len + " bytes).");
         }
     }
 
@@ -673,7 +686,8 @@ public final class FormBatch {
     }
 
     private static void ensureSenderStorageAvailable(File dir) {
-        if (dir == null) return;
+        if (dir == null)
+            return;
         long availableBytes = new StatFs(dir.getAbsolutePath()).getAvailableBytes();
         long minRequired = 20L * 1024L * 1024L;
         if (availableBytes < minRequired) {
@@ -684,29 +698,32 @@ public final class FormBatch {
     }
 
     static void cleanupStaleTempZips(File dir) {
-        if (dir == null || !dir.isDirectory()) return;
-        File[] files = dir.listFiles((d, name) ->
-                (name.startsWith("p2p_batch_") || name.startsWith("p2p_recv_")) && name.endsWith(".zip"));
-        if (files == null) return;
+        if (dir == null || !dir.isDirectory())
+            return;
+        File[] files = dir.listFiles(
+                (d, name) -> (name.startsWith("p2p_batch_") || name.startsWith("p2p_recv_")) && name.endsWith(".zip"));
+        if (files == null)
+            return;
         long cutoff = System.currentTimeMillis() - STALE_TEMP_ZIP_AGE_MS;
         for (File f : files) {
             if (f.lastModified() < cutoff) {
-                //noinspection ResultOfMethodCallIgnored
+                // noinspection ResultOfMethodCallIgnored
                 f.delete();
             }
         }
     }
 
     /**
-     * Streams NDJSON lines from {@code in} with a strict uncompressed byte cap ({@code maxBytes})
-     * and invokes {@code handler} in bounded chunks of {@code chunkSize} rows (or ~2 MB).
+     * Streams NDJSON lines from {@code in} with a strict uncompressed byte cap
+     * ({@code maxBytes})
+     * and invokes {@code handler} in bounded chunks of {@code chunkSize} rows (or
+     * ~2 MB).
      */
     public static void streamNdjsonChunks(
             InputStream in,
             long maxBytes,
             int chunkSize,
-            NdjsonChunkHandler handler
-    ) throws Exception {
+            NdjsonChunkHandler handler) throws Exception {
         streamNdjsonChunks(in, maxBytes, null, MAX_TOTAL_UNCOMPRESSED_BYTES, chunkSize, MAX_LINE_CHARS, handler);
     }
 
@@ -717,8 +734,7 @@ public final class FormBatch {
             long maxTotalBytes,
             int chunkSize,
             int maxLineChars,
-            NdjsonChunkHandler handler
-    ) throws Exception {
+            NdjsonChunkHandler handler) throws Exception {
         int effectiveChunk = Math.max(1, chunkSize);
         BoundedInputStream bounded = new BoundedInputStream(in, maxEntryBytes, cumulativeBytes, maxTotalBytes);
         BoundedLineReader lineReader = new BoundedLineReader(
@@ -728,7 +744,8 @@ public final class FormBatch {
         String line;
         while ((line = lineReader.readLine(maxLineChars)) != null) {
             String trimmed = line.trim();
-            if (trimmed.isEmpty()) continue;
+            if (trimmed.isEmpty())
+                continue;
             chunk.add(new JSONObject(trimmed));
             chunkBytes += trimmed.length();
             if (chunk.size() >= effectiveChunk || chunkBytes >= IMPORT_CHUNK_BYTES) {
@@ -761,7 +778,8 @@ public final class FormBatch {
                 if (pos >= limit) {
                     int n = reader.read(buf, 0, buf.length);
                     if (n == -1) {
-                        if (!sawAny) return null;
+                        if (!sawAny)
+                            return null;
                         return sb != null ? sb.toString() : "";
                     }
                     pos = 0;
@@ -786,7 +804,8 @@ public final class FormBatch {
                 if (segLen > 0) {
                     if (sb == null && nl >= 0 && !containsCarriageReturn(buf, start, segLen)) {
                         if (segLen > maxChars) {
-                            throw new IOException("Received sync data contains a record that is too large to process safely.");
+                            throw new IOException(
+                                    "Received sync data contains a record that is too large to process safely.");
                         }
                         return new String(buf, start, segLen);
                     }
@@ -803,12 +822,14 @@ public final class FormBatch {
 
         private static boolean containsCarriageReturn(char[] b, int offset, int len) {
             for (int i = offset, end = offset + len; i < end; i++) {
-                if (b[i] == '\r') return true;
+                if (b[i] == '\r')
+                    return true;
             }
             return false;
         }
 
-        private static void appendWithoutCr(StringBuilder sb, char[] b, int offset, int len, int maxChars) throws IOException {
+        private static void appendWithoutCr(StringBuilder sb, char[] b, int offset, int len, int maxChars)
+                throws IOException {
             int segStart = offset;
             int end = offset + len;
             for (int i = offset; i < end; i++) {
@@ -816,7 +837,8 @@ public final class FormBatch {
                     int chunkLen = i - segStart;
                     if (chunkLen > 0) {
                         if (sb.length() + chunkLen > maxChars) {
-                            throw new IOException("Received sync data contains a record that is too large to process safely.");
+                            throw new IOException(
+                                    "Received sync data contains a record that is too large to process safely.");
                         }
                         sb.append(b, segStart, chunkLen);
                     }
@@ -855,9 +877,9 @@ public final class FormBatch {
             int[] totalSavedHolder,
             List<String> previewLines,
             List<ReceivedFormRecord> forms,
-            PackStepCallback onImportStatus
-    ) {
-        if (chunk == null || chunk.isEmpty()) return;
+            PackStepCallback onImportStatus) {
+        if (chunk == null || chunk.isEmpty())
+            return;
         db.beginTransaction();
         try {
             int saved = adapter.importRowBatch(db, chunk);
@@ -866,7 +888,8 @@ public final class FormBatch {
             totalSavedHolder[0] += saved;
 
             for (JSONObject obj : chunk) {
-                if (obj == null) continue;
+                if (obj == null)
+                    continue;
                 String pk = adapter.getPrimaryKeyColumn();
                 String id = obj.optString(pk, obj.optString("_id", ""));
                 if (previewLines.size() < MAX_PREVIEW_LINES) {
