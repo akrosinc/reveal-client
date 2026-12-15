@@ -667,57 +667,6 @@ public final class P2pFormRepositoryHelper {
         return savedCount;
     }
 
-    public static boolean createTestFormForLocation(String locationId, String locationName) {
-        try {
-            EventClientRepository repo = RevealApplication.getInstance().getContext().getEventClientRepository();
-            String anm = RevealApplication.getInstance().getContext().allSharedPreferences().fetchRegisteredANM();
-            String providerId = (anm != null && !anm.trim().isEmpty()) ? anm : "demo_operator";
-            String nowIso = DateTime.now().toString("yyyy-MM-dd'T'HH:mm:ss.SSSZ");
-            String submissionId = UUID.randomUUID().toString();
-            String entityId = UUID.randomUUID().toString();
-
-            JSONArray obsArray = new JSONArray();
-            obsArray.put(makeObs("location_name", locationName));
-            obsArray.put(makeObs("spray_status", "Sprayed"));
-            obsArray.put(makeObs("household_head", "Test Household (" + locationName + ")"));
-            obsArray.put(makeObs("rooms_sprayed", "3"));
-
-            JSONObject detailsObj = new JSONObject();
-            detailsObj.put("locationId", locationId);
-            detailsObj.put("p2pOperationalAreaId", locationId);
-            detailsObj.put("p2pLocationName", locationName);
-            String planId = PreferencesUtil.getInstance().getCurrentPlanId();
-            detailsObj.put("planIdentifier", planId != null ? planId : "");
-            detailsObj.put("appVersionName", BuildConfig.VERSION_NAME);
-
-            JSONObject eventJson = new JSONObject();
-            eventJson.put("type", "Event");
-            eventJson.put("eventType", "Spray");
-            eventJson.put("formSubmissionId", submissionId);
-            eventJson.put("baseEntityId", entityId);
-            eventJson.put("locationId", locationId);
-            eventJson.put("eventDate", nowIso);
-            eventJson.put("providerId", providerId);
-            eventJson.put("details", detailsObj);
-            eventJson.put("obs", obsArray);
-
-            repo.addEvent(entityId, eventJson);
-            return true;
-        } catch (Exception e) {
-            Timber.tag("P2pFormRepository").w(e, "Failed to create test form");
-            return false;
-        }
-    }
-
-    private static JSONObject makeObs(String code, String value) throws Exception {
-        JSONObject o = new JSONObject();
-        o.put("formSubmissionField", code);
-        o.put("fieldCode", code);
-        o.put("values", new JSONArray().put(value));
-        o.put("humanReadableValues", new JSONArray().put(value));
-        return o;
-    }
-
     public static LocationAndFormsData fetchLocationsAndForms() {
         Map<String, String> locationNameById = new LinkedHashMap<>();
         Map<String, String> locationIdByNameLower = new HashMap<>();

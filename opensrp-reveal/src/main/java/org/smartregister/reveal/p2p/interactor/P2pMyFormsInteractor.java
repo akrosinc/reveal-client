@@ -115,14 +115,6 @@ public class P2pMyFormsInteractor implements P2pMyFormsContract.Interactor {
     }
 
     @Override
-    public void createTestForm(String locationId, String locationName, P2pMyFormsContract.BooleanCallback callback) {
-        getExecutors().diskIO().execute(() -> {
-            boolean ok = P2pFormRepositoryHelper.createTestFormForLocation(locationId, locationName);
-            getExecutors().mainThread().execute(() -> callback.onResult(ok));
-        });
-    }
-
-    @Override
     public void onDestroy() {
         // No-op
     }

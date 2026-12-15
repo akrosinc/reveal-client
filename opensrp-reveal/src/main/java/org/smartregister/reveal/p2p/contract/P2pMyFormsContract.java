@@ -91,8 +91,6 @@ public interface P2pMyFormsContract {
                 List<P2pFormItem> selectedForms
         );
 
-        void onCreateTestFormInLocation(P2pLocationOption location);
-
         List<P2pLocationOption> getLocationsCache();
 
         P2pCategoryCounts getCurrentCategoryCounts();
@@ -138,7 +136,5 @@ public interface P2pMyFormsContract {
         );
 
         void setPendingSyncBundle(P2pFormRepositoryHelper.OutgoingSyncBundle bundle);
-
-        void createTestForm(String locationId, String locationName, BooleanCallback callback);
     }
 }

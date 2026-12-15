@@ -481,15 +481,23 @@ public class SyncIntentService extends BaseSyncIntentService {
             }
             String jsonPayload = request.toString();
             startEventTrace(PUSH, eventsUploadedCount);
+            String eventPushUrl = MessageFormat.format("{0}/{1}", baseUrl, EVENT_ADD_URL);
+            android.util.Log.d("SYNC_TRACE_RVL", "[EVENT_PUSH_REQUEST] url=" + eventPushUrl
+                    + " totalPending=" + totalEventCount
+                    + " hasRegisterStructure=" + jsonPayload.contains("Register_Structure"));
             Response<String> response = httpAgent.post(
-                    MessageFormat.format("{0}/{1}",
-                            baseUrl,
-                            EVENT_ADD_URL),
+                    eventPushUrl,
                     jsonPayload);
             if (response.isFailure()) {
+                android.util.Log.e("SYNC_TRACE_RVL", "[EVENT_PUSH_FAILURE] url=" + eventPushUrl
+                        + " status=" + response.status()
+                        + " payload=" + response.payload());
                 Timber.tag("Reveal Exception").w("Events sync failed.");
                 isSuccessfulPushSync = false;
             } else {
+                android.util.Log.d("SYNC_TRACE_RVL", "[EVENT_PUSH_SUCCESS] url=" + eventPushUrl
+                        + " status=" + response.status()
+                        + " payload=" + response.payload());
                 db.markEventsAsSynced(pendingEvents);
                 Timber.i("Events synced successfully.");
                 stopTrace(eventSyncTrace);

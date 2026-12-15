@@ -73,24 +73,6 @@
                 android:textSize="12sp"
                 android:textStyle="bold"
                 android:visibility="gone" />
-
-            <TextView
-                android:id="@+id/btnAddTestForm"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="8dp"
-                android:background="@drawable/bg_badge_green"
-                android:clickable="true"
-                android:focusable="true"
-                android:paddingStart="10dp"
-                android:paddingTop="6dp"
-                android:paddingEnd="10dp"
-                android:paddingBottom="6dp"
-                android:text="+ Test Form"
-                android:textColor="@color/bt_fg"
-                android:textSize="12sp"
-                android:textStyle="bold"
-                android:visibility="gone" />
         </LinearLayout>
 
         <!-- Connected Device Count Banner -->

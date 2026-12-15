@@ -264,18 +264,6 @@ public class P2pMyFormsPresenter extends AbstractP2pPresenter<P2pMyFormsContract
     }
 
     @Override
-    public void onCreateTestFormInLocation(P2pLocationOption location) {
-        interactor.createTestForm(location.getId(), location.getName(), ok -> withView(v -> {
-            if (ok) {
-                v.showToast("Test form created in " + location.getName());
-                loadLocationsAndForms(false);
-            } else {
-                v.showToast("Failed to create test form");
-            }
-        }));
-    }
-
-    @Override
     public List<P2pLocationOption> getLocationsCache() {
         return locationOptionsCache;
     }

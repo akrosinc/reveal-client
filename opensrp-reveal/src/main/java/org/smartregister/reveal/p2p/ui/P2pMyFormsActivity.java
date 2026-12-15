@@ -37,7 +37,6 @@ public class P2pMyFormsActivity extends AppCompatActivity implements P2pMyFormsC
     private TextView tvFormsSubtitle;
     private TextView tvConnectedDevicesCount;
     private TextView btnChangeLocation;
-    private TextView btnAddTestForm;
 
     private View layoutLocationStep;
     private TextView tvAllLocationsCount;
@@ -72,7 +71,6 @@ public class P2pMyFormsActivity extends AppCompatActivity implements P2pMyFormsC
         tvFormsSubtitle = findViewById(R.id.tvFormsSubtitle);
         tvConnectedDevicesCount = findViewById(R.id.tvConnectedDevicesCount);
         btnChangeLocation = findViewById(R.id.btnChangeLocation);
-        btnAddTestForm = findViewById(R.id.btnAddTestForm);
 
         layoutLocationStep = findViewById(R.id.layoutLocationStep);
         tvAllLocationsCount = findViewById(R.id.tvAllLocationsCount);
@@ -129,8 +127,6 @@ public class P2pMyFormsActivity extends AppCompatActivity implements P2pMyFormsC
         );
 
         btnChangeLocation.setOnClickListener(v -> presenter.onChangeLocationClicked());
-
-        btnAddTestForm.setOnClickListener(v -> showCreateTestFormDialog());
 
         setupCategoryRow(R.id.rowCatPlans, cbCatPlans);
         setupCategoryRow(R.id.rowCatLocations, cbCatLocations);
@@ -290,23 +286,6 @@ public class P2pMyFormsActivity extends AppCompatActivity implements P2pMyFormsC
                 .setTitle(item.getEventType())
                 .setMessage(sb.toString().trim())
                 .setPositiveButton("Close", null)
-                .show();
-    }
-
-    private void showCreateTestFormDialog() {
-        List<P2pLocationOption> locs = presenter.getLocationsCache();
-        if (locs.isEmpty()) {
-            showToast("No locations found in database yet.");
-            return;
-        }
-        String[] names = new String[locs.size()];
-        for (int i = 0; i < locs.size(); i++) {
-            names[i] = locs.get(i).getName();
-        }
-        new AlertDialog.Builder(this)
-                .setTitle("Create Test Form in Location")
-                .setItems(names, (d, idx) -> presenter.onCreateTestFormInLocation(locs.get(idx)))
-                .setNegativeButton("Cancel", null)
                 .show();
     }
 
