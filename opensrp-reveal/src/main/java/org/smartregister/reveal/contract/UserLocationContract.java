@@ -6,6 +6,10 @@ import androidx.annotation.StringRes;
 import com.mapbox.mapboxsdk.geometry.LatLng;
 
 import org.smartregister.reveal.presenter.ValidateUserLocationPresenter;
+import org.smartregister.reveal.util.Utils;
+
+import java.util.Collections;
+import java.util.List;
 
 /**
  * Created by samuelgithengi on 2/13/19.
@@ -46,5 +50,23 @@ public interface UserLocationContract {
         void onGetUserLocation(Location location);
 
         ValidateUserLocationPresenter getLocationPresenter();
+
+        /**
+         * Points to measure the user's distance from; the nearest one counts. Empty (default):
+         * measure from {@link #getTargetCoordinates()}. Used for site tasks (the site's points).
+         */
+        default List<LatLng> getTargetPoints() {
+            return Collections.emptyList();
+        }
+
+        /** Whether the location check applies to the current target (default: validate_far_structures). */
+        default boolean isLocationValidationEnabled() {
+            return Utils.validateFarStructures();
+        }
+
+        /** Buffer radius in metres for the current target (default: location_buffer_radius_in_metres). */
+        default float getLocationBufferInMetres() {
+            return Utils.getLocationBuffer();
+        }
     }
 }

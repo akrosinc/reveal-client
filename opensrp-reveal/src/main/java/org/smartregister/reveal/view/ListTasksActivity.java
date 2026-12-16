@@ -1019,6 +1019,8 @@ public void positionMyLocationAndLayerSwitcher() {
         // 5. Update GeoJSON Source
         try {
             geoJsonSource.setGeoJson(featureCollection);
+            // Dashed buffer circles around the site points shown (display only).
+            RevealMapHelper.updateSitePointBuffers(currentStyle, featureCollection);
         } catch (RuntimeException e) {
             // Defends against a race where the native peer is invalidated between
             // the checks above and this call (style swap / teardown on another frame).

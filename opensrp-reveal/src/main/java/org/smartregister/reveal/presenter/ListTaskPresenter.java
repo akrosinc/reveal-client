@@ -110,6 +110,7 @@ import com.google.firebase.analytics.FirebaseAnalytics;
 import com.google.gson.JsonElement;
 import com.mapbox.geojson.Feature;
 import com.mapbox.geojson.FeatureCollection;
+import com.mapbox.geojson.Point;
 import com.mapbox.mapboxsdk.geometry.LatLng;
 import com.mapbox.mapboxsdk.maps.MapboxMap;
 
@@ -163,6 +164,7 @@ import org.smartregister.util.Utils;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
@@ -207,6 +209,20 @@ public class ListTaskPresenter implements ListTaskContract.Presenter, PasswordRe
 
     private AlertDialog passwordDialog;
 
+    /** Map feature properties written from LocationProperty (geographicLevel, parentId). */
+    private static final String GEOGRAPHIC_LEVEL = "geographicLevel";
+
+    private static final String PARENT_ID = "parentId";
+
+    /** Password dialog for site tasks (site_admin_password_not_near_structures). */
+    private AlertDialog sitePasswordDialog;
+
+    /**
+     * Points of the selected site while a site location check runs (set by
+     * {@link #checkUserLocationThenOpen()}); null when the structure check applies.
+     */
+    private List<LatLng> siteCheckPoints;
+
     private ValidateUserLocationPresenter locationPresenter;
 
     private CardDetails cardDetails;
@@ -245,6 +261,7 @@ public class ListTaskPresenter implements ListTaskContract.Presenter, PasswordRe
         this.drawerPresenter = drawerPresenter;
         listTaskInteractor = new ListTaskInteractor(this);
         passwordDialog = PasswordDialogUtils.initPasswordDialog(listTaskView.getContext(), this);
+        sitePasswordDialog = PasswordDialogUtils.initPasswordDialog(listTaskView.getContext(), this, true);
         locationPresenter = new ValidateUserLocationPresenter(listTaskView, this);
         prefsUtil = PreferencesUtil.getInstance();
         jsonFormUtils = listTaskView.getJsonFormUtils();
@@ -589,11 +606,66 @@ public class ListTaskPresenter implements ListTaskContract.Presenter, PasswordRe
                 task.getIdentifier(), task.getCode(), task.getBusinessStatus(), formForTask, formTemplate,
                 formJson != null);
 
-        if (validateFarStructures()) {
+        checkUserLocationThenOpen();
+    }
+
+    /**
+     * Runs the location check before a task opens, then {@link #onLocationValidated()}.
+     * A site with site points (features of level sitepoint whose parent is the selected feature)
+     * uses the site settings: site_validate_far_structures, site_location_buffer_radius_in_metres
+     * (distance to the nearest site point) and site_admin_password_not_near_structures. Anything
+     * else keeps the structure settings and the distance to the feature's centre.
+     */
+    private void checkUserLocationThenOpen() {
+        List<LatLng> sitePoints = getSitePointsOf(selectedFeature);
+        siteCheckPoints = sitePoints.isEmpty() ? null : sitePoints;
+        boolean validate = siteCheckPoints != null
+                ? org.smartregister.reveal.util.Utils.validateFarSites()
+                : validateFarStructures();
+        Timber.tag("SiteCheck").d("location check feature=%s sitePoints=%d validate=%s",
+                selectedFeature == null ? null : selectedFeature.id(), sitePoints.size(), validate);
+        if (validate) {
             validateUserLocation();
         } else {
             onLocationValidated();
         }
+    }
+
+    /** Coordinates of the site points drawn under {@code site}; empty when it has none. */
+    private List<LatLng> getSitePointsOf(Feature site) {
+        List<LatLng> points = new ArrayList<>();
+        FeatureCollection features = featureCollection;
+        if (site == null || site.id() == null || features == null || features.features() == null) {
+            return points;
+        }
+        for (Feature feature : features.features()) {
+            if (feature.geometry() instanceof Point
+                    && org.smartregister.reveal.util.Utils.SITE_POINT.equalsIgnoreCase(getPropertyValue(feature, GEOGRAPHIC_LEVEL))
+                    && site.id().equals(getPropertyValue(feature, PARENT_ID))) {
+                Point point = (Point) feature.geometry();
+                points.add(new LatLng(point.latitude(), point.longitude()));
+            }
+        }
+        return points;
+    }
+
+    @Override
+    public List<LatLng> getTargetPoints() {
+        return siteCheckPoints != null ? siteCheckPoints : Collections.emptyList();
+    }
+
+    @Override
+    public boolean isLocationValidationEnabled() {
+        return siteCheckPoints != null
+                ? org.smartregister.reveal.util.Utils.validateFarSites()
+                : validateFarStructures();
+    }
+
+    @Override
+    public float getLocationBufferInMetres() {
+        return siteCheckPoints != null
+                ? org.smartregister.reveal.util.Utils.getSiteLocationBuffer()
+                : org.smartregister.reveal.util.Utils.getLocationBuffer();
     }
 
     /**
@@ -711,11 +783,7 @@ public class ListTaskPresenter implements ListTaskContract.Presenter, PasswordRe
               formTemplate, formForTask, code, businessStatus, formJson);
 //        if (interventionHasLocationValidation(businessStatus, code)) {
         if (true) {
-            if (validateFarStructures()) {
-                validateUserLocation();
-            } else {
-                onLocationValidated();
-            }
+            checkUserLocationThenOpen();
         } else if (IRS.equals(code) &&
                 (NOT_SPRAYED.equals(businessStatus) || SPRAYED.equals(businessStatus) || NOT_SPRAYABLE.equals(businessStatus) || PARTIALLY_SPRAYED.equals(businessStatus)
                         || COMPLETE.equals(businessStatus) || NOT_ELIGIBLE.equals(businessStatus) || NOT_VISITED.equals(businessStatus))) {
@@ -910,11 +978,7 @@ public class ListTaskPresenter implements ListTaskContract.Presenter, PasswordRe
         this.cardDetails = cardDetails;
         this.changeInterventionStatus = true;
         listTaskView.hideProgressDialog();
-        if (validateFarStructures()) {
-            validateUserLocation();
-        } else {
-            onLocationValidated();
-        }
+        checkUserLocationThenOpen();
     }
 
     @Override
@@ -1307,8 +1371,9 @@ public class ListTaskPresenter implements ListTaskContract.Presenter, PasswordRe
 
     @Override
     public void requestUserPassword() {
-        if (passwordDialog != null) {
-            passwordDialog.show();
+        AlertDialog dialog = siteCheckPoints != null ? sitePasswordDialog : passwordDialog;
+        if (dialog != null) {
+            dialog.show();
         }
     }
 
@@ -1406,11 +1471,7 @@ public class ListTaskPresenter implements ListTaskContract.Presenter, PasswordRe
 
                         if (which == BUTTON_POSITIVE) {
                             markStructureIneligibleSelected = true;
-                            if (validateFarStructures()) {
-                                validateUserLocation();
-                            } else {
-                                onLocationValidated();
-                            }
+                            checkUserLocationThenOpen();
 
                         }
                         dialog.dismiss();

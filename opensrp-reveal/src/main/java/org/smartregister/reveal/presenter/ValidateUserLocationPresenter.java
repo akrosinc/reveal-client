@@ -14,6 +14,7 @@ import org.smartregister.reveal.contract.UserLocationContract.UserLocationView;
 import org.smartregister.reveal.util.AppExecutors;
 import org.smartregister.reveal.util.Utils;
 
+import java.util.List;
 import java.util.Timer;
 import java.util.TimerTask;
 
@@ -53,20 +54,32 @@ public class ValidateUserLocationPresenter implements UserLocationContract.UserL
     @Override
     public void onGetUserLocation(Location location) {
         locationView.hideProgressDialog();
-            double offset = callback.getTargetCoordinates().distanceTo(
-                    new LatLng(location.getLatitude(), location.getLongitude()));
-         appExecutors.diskIO().execute(() -> logAdminPassRequiredEvent(location,offset > Utils.getLocationBuffer() && validateFarStructures()));
-         if (validateFarStructures() && offset > Utils.getLocationBuffer()) {
-                callback.requestUserPassword();
-            } else {
-                callback.onLocationValidated();
+        LatLng userPosition = new LatLng(location.getLatitude(), location.getLongitude());
+        // Distance to the nearest target point (site points for a site task), else to the centre
+        // of the selected feature as before.
+        double offset = Double.MAX_VALUE;
+        List<LatLng> targetPoints = callback.getTargetPoints();
+        if (targetPoints != null && !targetPoints.isEmpty()) {
+            for (LatLng targetPoint : targetPoints) {
+                offset = Math.min(offset, targetPoint.distanceTo(userPosition));
             }
+        } else {
+            offset = callback.getTargetCoordinates().distanceTo(userPosition);
+        }
+        boolean validationEnabled = callback.isLocationValidationEnabled();
+        boolean passwordRequired = validationEnabled && offset > callback.getLocationBufferInMetres();
+        appExecutors.diskIO().execute(() -> logAdminPassRequiredEvent(location, passwordRequired));
+        if (passwordRequired) {
+            callback.requestUserPassword();
+        } else {
+            callback.onLocationValidated();
+        }
     }
 
     @Override
     public void onGetUserLocationFailed() {
         locationView.hideProgressDialog();
-        if(validateFarStructures()){
+        if (callback.isLocationValidationEnabled()) {
             callback.requestUserPassword();
         }
     }

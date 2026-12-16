@@ -21,6 +21,14 @@ import org.smartregister.reveal.contract.PasswordRequestCallback;
 public class PasswordDialogUtils {
 
     public static AlertDialog initPasswordDialog(Context context, PasswordRequestCallback callback) {
+        return initPasswordDialog(context, callback, false);
+    }
+
+    /**
+     * @param forSites true: check against site_admin_password_not_near_structures (site tasks),
+     *                 false: admin_password_not_near_structures (structures, as before)
+     */
+    public static AlertDialog initPasswordDialog(Context context, PasswordRequestCallback callback, boolean forSites) {
         if (context == null) {
             return null;
         }
@@ -53,7 +61,10 @@ public class PasswordDialogUtils {
                 passwordDialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(new View.OnClickListener() {
                     @Override
                     public void onClick(View view) {
-                        if (!adminPassEditText.getText().toString().equals(Utils.getAdminPasswordNotNearStructures())) {
+                        String expectedPassword = forSites
+                                ? Utils.getSiteAdminPasswordNotNearStructures()
+                                : Utils.getAdminPasswordNotNearStructures();
+                        if (!adminPassEditText.getText().toString().equals(expectedPassword)) {
                             Toast.makeText(context, R.string.wrong_admin_password, Toast.LENGTH_LONG).show();
                             adminPassEditText.setError(context.getString(R.string.wrong_admin_password));
                         } else {

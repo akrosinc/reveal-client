@@ -32,6 +32,8 @@ import com.mapbox.mapboxsdk.style.layers.SymbolLayer;
 import com.mapbox.mapboxsdk.style.sources.GeoJsonSource;
 import com.mapbox.mapboxsdk.style.sources.RasterSource;
 import com.mapbox.mapboxsdk.style.sources.TileSet;
+import com.mapbox.turf.TurfConstants;
+import com.mapbox.turf.TurfTransformation;
 
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -66,6 +68,7 @@ import static com.mapbox.mapboxsdk.style.layers.PropertyFactory.iconIgnorePlacem
 import static com.mapbox.mapboxsdk.style.layers.PropertyFactory.iconImage;
 import static com.mapbox.mapboxsdk.style.layers.PropertyFactory.iconSize;
 import static com.mapbox.mapboxsdk.style.layers.PropertyFactory.lineColor;
+import static com.mapbox.mapboxsdk.style.layers.PropertyFactory.lineDasharray;
 import static com.mapbox.mapboxsdk.style.layers.PropertyFactory.lineJoin;
 import static com.mapbox.mapboxsdk.style.layers.PropertyFactory.lineWidth;
 import static org.smartregister.reveal.util.Constants.CONFIGURATION.DEFAULT_GEO_JSON_CIRCLE_SIDES;
@@ -101,6 +104,10 @@ public class RevealMapHelper {
     public static final String POTENTIAL_AREA_OF_TRANSMISSION_LAYER = "potential-area-of-transmission-layer";
 
     public static final String SITE_POINT_LAYER = "site-point-symbol-layer";
+
+    public static final String SITE_POINT_BUFFER_LAYER = "site-point-buffer-layer";
+
+    private static final String SITE_POINT_BUFFER_SOURCE = "site-point-buffer-source";
 
     private static final String SITE_POINT_ICON_OUTREACH = "site-point-outreach-icon";
 
@@ -223,6 +230,48 @@ public class RevealMapHelper {
                 iconIgnorePlacement(true));
         sitePointLayer.setFilter(isSitePoint);
         style.addLayer(sitePointLayer);
+    }
+
+    /**
+     * Draws the site buffer as a dashed circle around every site point in {@code features}. The
+     * radius is the server setting site_location_buffer_radius_in_metres (the distance used by the
+     * site task location check). Display only: the layer is not part of the tap query.
+     * Call after the main data source is updated.
+     */
+    public static void updateSitePointBuffers(@NonNull Style style, FeatureCollection features) {
+        List<Feature> circles = new ArrayList<>();
+        float radius = Utils.getSiteLocationBuffer();
+        if (features != null && features.features() != null && radius > 0) {
+            for (Feature feature : features.features()) {
+                if (feature.geometry() instanceof Point && feature.hasProperty(GEOGRAPHIC_LEVEL_PROPERTY)
+                        && Utils.SITE_POINT.equalsIgnoreCase(feature.getStringProperty(GEOGRAPHIC_LEVEL_PROPERTY))) {
+                    circles.add(Feature.fromGeometry(
+                            TurfTransformation.circle((Point) feature.geometry(), radius, TurfConstants.UNIT_METERS)));
+                }
+            }
+        }
+        FeatureCollection bufferCollection = FeatureCollection.fromFeatures(circles);
+
+        GeoJsonSource source = style.getSourceAs(SITE_POINT_BUFFER_SOURCE);
+        if (source == null) {
+            style.addSource(new GeoJsonSource(SITE_POINT_BUFFER_SOURCE, bufferCollection));
+        } else {
+            source.setGeoJson(bufferCollection);
+        }
+
+        if (style.getLayer(SITE_POINT_BUFFER_LAYER) == null) {
+            LineLayer bufferLayer = new LineLayer(SITE_POINT_BUFFER_LAYER, SITE_POINT_BUFFER_SOURCE);
+            bufferLayer.setProperties(
+                    lineColor("#ffffff"),
+                    lineWidth(1.5f),
+                    lineDasharray(new Float[]{2f, 2f}),
+                    lineJoin(Property.LINE_JOIN_ROUND));
+            if (style.getLayer(SITE_POINT_LAYER) != null) {
+                style.addLayerBelow(bufferLayer, SITE_POINT_LAYER);
+            } else {
+                style.addLayer(bufferLayer);
+            }
+        }
     }
 
     private static void addIcon(@NonNull Style style, Context context, String name, int drawable) {

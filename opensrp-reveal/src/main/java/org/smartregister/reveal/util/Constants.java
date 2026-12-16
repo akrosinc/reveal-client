@@ -133,6 +133,11 @@ public interface Constants {
         public static String VALIDATE_FAR_STRUCTURES = "validate_far_structures";
         public static String RESOLVE_LOCATION_TIMEOUT_IN_SECONDS = "resolve_location_timeout_in_seconds";
         public static String ADMIN_PASSWORD_NOT_NEAR_STRUCTURES = "admin_password_not_near_structures";
+        // Site tasks: same check as the three keys above, but measured from the site's points and
+        // configured separately (server settings in global_configs).
+        public static String SITE_VALIDATE_FAR_STRUCTURES = "site_validate_far_structures";
+        public static String SITE_LOCATION_BUFFER_RADIUS_IN_METRES = "site_location_buffer_radius_in_metres";
+        public static String SITE_ADMIN_PASSWORD_NOT_NEAR_STRUCTURES = "site_admin_password_not_near_structures";
         public static String DISPLAY_ADD_STRUCTURE_OUT_OF_BOUNDARY_WARNING_DIALOG = "display_add_structure_out_of_boundary_warning_dialog";
         public static Boolean DEFAULT_DISPLAY_ADD_STRUCTURE_OUT_OF_BOUNDARY_WARNING_DIALOG = false;
         public static Float OUTSIDE_OPERATIONAL_AREA_MASK_OPACITY = 0.65f;

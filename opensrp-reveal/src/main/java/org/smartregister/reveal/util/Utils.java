@@ -349,6 +349,37 @@ public static void forceRestartSync() {
   }
 
   /**
+   * Server setting "site_validate_far_structures": whether opening a site task checks the user's
+   * GPS against the site's points. Default: BuildConfig.VALIDATE_FAR_STRUCTURES.
+   */
+  public static Boolean validateFarSites() {
+    return Boolean.valueOf(
+        getGlobalConfig(
+            CONFIGURATION.SITE_VALIDATE_FAR_STRUCTURES, BuildConfig.VALIDATE_FAR_STRUCTURES + ""));
+  }
+
+  /**
+   * Server setting "site_location_buffer_radius_in_metres": the user must be within this distance
+   * of one of the site's points. Default: BuildConfig.MY_LOCATION_BUFFER.
+   */
+  public static Float getSiteLocationBuffer() {
+    return Float.valueOf(
+        getGlobalConfig(
+            CONFIGURATION.SITE_LOCATION_BUFFER_RADIUS_IN_METRES,
+            BuildConfig.MY_LOCATION_BUFFER + ""));
+  }
+
+  /**
+   * Server setting "site_admin_password_not_near_structures": password to open a site task when the
+   * user is outside the site buffer. Default: BuildConfig.ADMIN_PASSWORD_NOT_NEAR_STRUCTURES.
+   */
+  public static String getSiteAdminPasswordNotNearStructures() {
+    return getGlobalConfig(
+        CONFIGURATION.SITE_ADMIN_PASSWORD_NOT_NEAR_STRUCTURES,
+        BuildConfig.ADMIN_PASSWORD_NOT_NEAR_STRUCTURES);
+  }
+
+  /**
    * Creates a circle using a GeoJSON polygon. It's not strictly a circle but by increasing the
    * number of sides on the polygon you can get pretty close to one.
    *
