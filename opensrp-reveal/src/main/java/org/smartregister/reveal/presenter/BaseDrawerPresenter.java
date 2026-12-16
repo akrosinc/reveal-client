@@ -194,13 +194,14 @@ public class BaseDrawerPresenter implements BaseDrawerContract.Presenter {
         }
         PlanDefinition currentPlan = revealApplication.getPlanDefinitionRepository()
                 .findPlanDefinitionById(prefsUtil.getCurrentPlanId());
-        String targetGeographicLevel = currentPlan.getTargetGeographicLevel();
+        // Structures are never selectable areas; every other level of the plan's hierarchy is.
+        String excludedLevel = org.smartregister.reveal.util.Utils.STRUCTURE;
         List<String> hierarchyGeographicLevels = currentPlan.getHierarchyGeographicLevels();
         Pair<String, ArrayList<String>> locationHierarchy = locationHelper.extractLocationHierarchy(hierarchyGeographicLevels,
-                targetGeographicLevel);
+                excludedLevel);
         if (locationHierarchy == null) {//try to evict location hierachy in cache
             revealApplication.getContext().anmLocationController().evict();
-            locationHierarchy = locationHelper.extractLocationHierarchy(hierarchyGeographicLevels, targetGeographicLevel);
+            locationHierarchy = locationHelper.extractLocationHierarchy(hierarchyGeographicLevels, excludedLevel);
         }
         if (locationHierarchy != null) {
             view.showOperationalAreaSelector(locationHierarchy);
@@ -243,7 +244,7 @@ public class BaseDrawerPresenter implements BaseDrawerContract.Presenter {
                 sharedPreferences.saveDefaultLocalityId(sharedPreferences.fetchRegisteredANM(),
                         currentOperationalAreaId);
             }
-            if (PreferencesUtil.getInstance().getCurrentPlanTargetLevel().equals("structure")) {
+            if (!org.smartregister.reveal.util.Utils.isLitePlan()) {
                 prefsUtil.setCurrentFacility(name.get(name.size() - 2));
             } else {
                 prefsUtil.setCurrentFacility(name.get(name.size() - 1));
@@ -296,11 +297,12 @@ public class BaseDrawerPresenter implements BaseDrawerContract.Presenter {
         prefsUtil.setCurrentPlanId(value.get(0));
         PlanDefinition planDefinition = revealApplication.getPlanDefinitionRepository()
                 .findPlanDefinitionById(value.get(0));
+        // Facility level = two levels above structure in the plan's hierarchy (no target level).
         List<String> planGeographicLevels = planDefinition.getHierarchyGeographicLevels();
-        prefsUtil.setCurrentPlanTargetLevel(planDefinition.getTargetGeographicLevel());
-        if ("structure".equals(planDefinition.getTargetGeographicLevel())) {
-            prefsUtil.setCurrentFacilityLevel(
-                    planGeographicLevels.get(planGeographicLevels.indexOf("structure") - 2));
+        int structureIndex = planGeographicLevels == null ? -1
+                : planGeographicLevels.indexOf(org.smartregister.reveal.util.Utils.STRUCTURE);
+        if (structureIndex >= 2) {
+            prefsUtil.setCurrentFacilityLevel(planGeographicLevels.get(structureIndex - 2));
         }
 
         List<String> collect = planDefinition.getActions().stream().map(Action::getTitle).collect(Collectors.toList());

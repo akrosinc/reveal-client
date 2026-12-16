@@ -20,7 +20,6 @@ import static org.smartregister.reveal.util.Constants.Tables.EVENT_TABLE;
 import static org.smartregister.reveal.util.Constants.Tables.LARVAL_DIPPINGS_TABLE;
 import static org.smartregister.reveal.util.Constants.Tables.MOSQUITO_COLLECTIONS_TABLE;
 import static org.smartregister.reveal.util.Constants.Tables.PAOT_TABLE;
-import static org.smartregister.reveal.util.Constants.Tables.STRUCTURE_TABLE;
 import static org.smartregister.reveal.util.Constants.Tables.TASK_TABLE;
 import static org.smartregister.reveal.util.FamilyConstants.TABLE_NAME.FAMILY;
 import static org.smartregister.reveal.util.FamilyConstants.TABLE_NAME.FAMILY_MEMBER;
@@ -84,7 +83,6 @@ public class RevealRepository extends Repository {
 
         TaskRepository.createTable(database);
         LocationRepository.createTable(database);
-        StructureRepository.createTable(database);
         DBPullRepository.createTable(database);
         InterventionAdditionalDetailsRepository.createTable(database);
         org.smartregister.reveal.repository.IntentDataRepository.createTable(database);
@@ -250,7 +248,7 @@ public class RevealRepository extends Repository {
         db.execSQL(String.format("UPDATE %s set %s = ? WHERE %s IS NULL ", EVENT_TABLE, event_column.syncStatus, event_column.eventId), new String[]{BaseRepository.TYPE_Unsynced});
         db.execSQL(String.format("UPDATE %s set %s = ? WHERE %s like ?  OR %s not like ?", CLIENT_TABLE, client_column.syncStatus, client_column.json, client_column.json), new String[]{BaseRepository.TYPE_Unsynced, "%serverVersion\":0%", "%serverVersion%"});
         db.execSQL(String.format("UPDATE %s set %s = ? WHERE %s IS NULL OR %s = 0 ", TASK_TABLE, DatabaseKeys.TASK_SYNC_STATUS, DatabaseKeys.SERVER_VERSION, DatabaseKeys.SERVER_VERSION), new String[]{BaseRepository.TYPE_Created});
-        db.execSQL(String.format("UPDATE %s set %s = ? WHERE %s like ?  OR %s not like ?", STRUCTURE_TABLE, DatabaseKeys.TASK_SYNC_STATUS, DatabaseKeys.GEOJSON, DatabaseKeys.GEOJSON), new String[]{BaseRepository.TYPE_Created, "%serverVersion\":0%", "%serverVersion%"});
+        // The structure table no longer exists (structures live in location; fresh installs only).
     }
 
     private void clientProcessEvents(List<String> eventTypes) {

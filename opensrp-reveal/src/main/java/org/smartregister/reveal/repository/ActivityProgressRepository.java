@@ -14,7 +14,11 @@ import org.smartregister.repository.BaseRepository;
 import org.smartregister.reveal.application.RevealApplication;
 import org.smartregister.reveal.model.ActivityProgress;
 import org.smartregister.reveal.model.ActivityProgressState;
+import org.smartregister.reveal.util.ActivityProgressEvaluator;
 import org.smartregister.util.DatabaseMigrationUtils;
+
+import com.google.gson.Gson;
+import com.google.gson.reflect.TypeToken;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -50,6 +54,8 @@ public class ActivityProgressRepository extends BaseRepository {
     public static final String NOT_VISITED = "not_visited";
     public static final String IN_PROGRESS = "in_progress";
     public static final String COMPLETE = "complete";
+    /** JSON object: task count per normalised business status. */
+    public static final String STATUS_COUNTS = "status_counts";
     public static final String SERVER_VERSION = "server_version";
     public static final String SYNC_STATUS = "sync_status";
     /**
@@ -71,6 +77,7 @@ public class ActivityProgressRepository extends BaseRepository {
                     NOT_VISITED + " INTEGER NOT NULL DEFAULT 0, " +
                     IN_PROGRESS + " INTEGER NOT NULL DEFAULT 0, " +
                     COMPLETE + " INTEGER NOT NULL DEFAULT 0, " +
+                    STATUS_COUNTS + " VARCHAR, " +
                     SERVER_VERSION + " INTEGER, " +
                     GEOGRAPHIC_LEVEL + " VARCHAR, " +
                     SYNC_STATUS + " VARCHAR NOT NULL DEFAULT '" + BaseRepository.TYPE_Created + "', " +
@@ -94,6 +101,20 @@ public class ActivityProgressRepository extends BaseRepository {
 
     /** The DDL only needs to run once per process; it is IF NOT EXISTS, so a rerun is harmless. */
     private static volatile boolean tableEnsured = false;
+
+    private static final Gson GSON = new Gson();
+    private static final java.lang.reflect.Type COUNTS_TYPE =
+            new TypeToken<Map<String, Integer>>() {
+            }.getType();
+
+    /** Task counts of one (plan, location): the totals and the count per normalised status. */
+    private static final class Counts {
+        int total;
+        int notVisited;
+        int inProgress;
+        int complete;
+        final Map<String, Integer> byStatus = new HashMap<>();
+    }
 
     public static void createTable(SQLiteDatabase database) {
         try {
@@ -145,9 +166,9 @@ public class ActivityProgressRepository extends BaseRepository {
         }
         try {
             ensureTable();
-            Map<String, int[]> counts = new HashMap<>();
+            Map<String, Counts> counts = new HashMap<>();
             queryCounts(planId, locationId, counts);
-            int[] c = counts.get(key(planId, locationId));
+            Counts c = counts.get(key(planId, locationId));
             if (c == null) {
                 return;
             }
@@ -169,7 +190,7 @@ public class ActivityProgressRepository extends BaseRepository {
     public void recomputeAll() {
         try {
             ensureTable();
-            Map<String, int[]> counts = new HashMap<>();
+            Map<String, Counts> counts = new HashMap<>();
             queryCounts(null, null, counts);
             if (counts.isEmpty()) {
                 return;
@@ -181,7 +202,7 @@ public class ActivityProgressRepository extends BaseRepository {
             // Work out the changed rows first (this looks up each new location's level), then
             // write them together in one transaction.
             List<ActivityProgress> changed = new ArrayList<>();
-            for (Map.Entry<String, int[]> entry : counts.entrySet()) {
+            for (Map.Entry<String, Counts> entry : counts.entrySet()) {
                 String[] parts = entry.getKey().split("\\|", 2);
                 ActivityProgress row = buildUpdate(parts[0], parts[1], entry.getValue(),
                         existing.get(entry.getKey()));
@@ -209,12 +230,11 @@ public class ActivityProgressRepository extends BaseRepository {
 
     /**
      * Groups parent, active tasks by plan, location and business status.
-     * counts value: [total, notVisited, inProgress, complete].
      *
      * @param planId     restrict to a plan, or null for all plans
      * @param locationId restrict to a location, or null for all locations
      */
-    private void queryCounts(String planId, String locationId, Map<String, int[]> counts) {
+    private void queryCounts(String planId, String locationId, Map<String, Counts> counts) {
         StringBuilder sql = new StringBuilder("SELECT plan_id, structure_id, business_status, COUNT(*) FROM task")
                 .append(" WHERE parent_task_id IS NULL AND structure_id IS NOT NULL AND structure_id != ''")
                 .append(" AND status NOT IN (")
@@ -240,14 +260,16 @@ public class ActivityProgressRepository extends BaseRepository {
                 String location = cursor.getString(1);
                 String businessStatus = cursor.getString(2);
                 int count = cursor.getInt(3);
-                int[] c = counts.computeIfAbsent(key(plan, location), k -> new int[4]);
-                c[0] += count;
+                Counts c = counts.computeIfAbsent(key(plan, location), k -> new Counts());
+                c.total += count;
+                c.byStatus.merge(ActivityProgressEvaluator.normalise(businessStatus), count, Integer::sum);
+                // Legacy totals, still sent so older servers/readers keep working.
                 if (ActivityProgressState.isNotVisited(businessStatus)) {
-                    c[1] += count;
+                    c.notVisited += count;
                 } else if (ActivityProgressState.isInProgress(businessStatus)) {
-                    c[2] += count;
+                    c.inProgress += count;
                 } else {
-                    c[3] += count;
+                    c.complete += count;
                 }
             }
         } finally {
@@ -268,12 +290,13 @@ public class ActivityProgressRepository extends BaseRepository {
      *     sync status is left alone, so it is not pushed again.</li>
      * </ul>
      */
-    private ActivityProgress buildUpdate(String planId, String locationId, int[] c, ActivityProgress existing) {
-        ActivityProgressState state = ActivityProgressState.evaluate(c[0], c[1], c[2]);
+    private ActivityProgress buildUpdate(String planId, String locationId, Counts c, ActivityProgress existing) {
+        ActivityProgressState state = ActivityProgressEvaluator.evaluate(planId, c.total, c.byStatus);
         if (state == null) {
             return null;
         }
-        ActivityProgress updated = new ActivityProgress(planId, locationId, state, c[0], c[1], c[2], c[3]);
+        ActivityProgress updated = new ActivityProgress(planId, locationId, state, c.total,
+                c.notVisited, c.inProgress, c.complete, c.byStatus);
 
         String level = existing != null && existing.getGeographicLevel() != null
                 ? existing.getGeographicLevel() : resolveGeographicLevel(locationId);
@@ -393,10 +416,8 @@ public class ActivityProgressRepository extends BaseRepository {
                     + GEOGRAPHIC_LEVEL + ", " + STATE, new String[]{planId});
             while (cursor.moveToNext()) {
                 String level = cursor.getString(0);
-                ActivityProgressState state;
-                try {
-                    state = ActivityProgressState.valueOf(cursor.getString(1));
-                } catch (IllegalArgumentException e) {
+                ActivityProgressState state = ActivityProgressState.fromName(cursor.getString(1));
+                if (state == null) {
                     continue;
                 }
                 result.computeIfAbsent(level, k -> new EnumMap<>(ActivityProgressState.class))
@@ -439,15 +460,19 @@ public class ActivityProgressRepository extends BaseRepository {
         ActivityProgress row = new ActivityProgress();
         row.setPlanIdentifier(cursor.getString(cursor.getColumnIndex(PLAN_ID)));
         row.setLocationIdentifier(cursor.getString(cursor.getColumnIndex(LOCATION_ID)));
-        try {
-            row.setState(ActivityProgressState.valueOf(cursor.getString(cursor.getColumnIndex(STATE))));
-        } catch (IllegalArgumentException e) {
-            row.setState(null);
-        }
+        row.setState(ActivityProgressState.fromName(cursor.getString(cursor.getColumnIndex(STATE))));
         row.setTotal(cursor.getInt(cursor.getColumnIndex(TOTAL)));
         row.setNotVisited(cursor.getInt(cursor.getColumnIndex(NOT_VISITED)));
         row.setInProgress(cursor.getInt(cursor.getColumnIndex(IN_PROGRESS)));
         row.setComplete(cursor.getInt(cursor.getColumnIndex(COMPLETE)));
+        String countsJson = cursor.getString(cursor.getColumnIndex(STATUS_COUNTS));
+        if (countsJson != null && !countsJson.isEmpty()) {
+            try {
+                row.setStatusCounts(GSON.fromJson(countsJson, COUNTS_TYPE));
+            } catch (Exception e) {
+                Timber.tag("Reveal Exception").w(e, "Unreadable status counts for activity progress");
+            }
+        }
         row.setServerVersion(cursor.getLong(cursor.getColumnIndex(SERVER_VERSION)));
         row.setSyncStatus(cursor.getString(cursor.getColumnIndex(SYNC_STATUS)));
         int levelIndex = cursor.getColumnIndex(GEOGRAPHIC_LEVEL);
@@ -516,6 +541,7 @@ public class ActivityProgressRepository extends BaseRepository {
         values.put(NOT_VISITED, row.getNotVisited());
         values.put(IN_PROGRESS, row.getInProgress());
         values.put(COMPLETE, row.getComplete());
+        values.put(STATUS_COUNTS, row.getStatusCounts() == null ? null : GSON.toJson(row.getStatusCounts()));
         values.put(SERVER_VERSION, row.getServerVersion() == null ? 0L : row.getServerVersion());
         values.put(GEOGRAPHIC_LEVEL, row.getGeographicLevel());
         values.put(SYNC_STATUS, row.getSyncStatus());

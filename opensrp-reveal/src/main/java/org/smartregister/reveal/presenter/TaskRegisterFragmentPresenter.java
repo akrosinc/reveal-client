@@ -256,7 +256,7 @@ public class TaskRegisterFragmentPresenter extends BaseFormFragmentPresenter imp
                         Utils.matchesSearchPhrase(task.getCompoundId(),searchText)||
                         Utils.matchesSearchPhrase(task.getHouseHoldId(),searchText)) {
                     filteredTasks.add(task);
-                    if (task.getDistanceFromUser() > 0 && task.getDistanceFromUser() <= Utils.getLocationBuffer(Utils.isCurrentTargetLevelStructure()))
+                    if (task.getDistanceFromUser() > 0 && task.getDistanceFromUser() <= Utils.getLocationBuffer())
                         withinBuffer++;
                 }
             }
@@ -286,7 +286,7 @@ public class TaskRegisterFragmentPresenter extends BaseFormFragmentPresenter imp
         for (TaskDetails taskDetails : tasks) {
             if (matchesTask(taskDetails, pattern, filterStatus, filterTaskCode, filterInterventionUnitTasks)) {
                 filteredTasks.add(taskDetails);
-                if (taskDetails.getDistanceFromUser() > 0 && taskDetails.getDistanceFromUser() <= Utils.getLocationBuffer(Utils.isCurrentTargetLevelStructure()))
+                if (taskDetails.getDistanceFromUser() > 0 && taskDetails.getDistanceFromUser() <= Utils.getLocationBuffer())
                     withinBuffer++;
             }
         }
@@ -729,7 +729,7 @@ public class TaskRegisterFragmentPresenter extends BaseFormFragmentPresenter imp
 //                Utils.matchesSearchPhrase(task.getCompoundId(),searchText)||
 //                Utils.matchesSearchPhrase(task.getHouseHoldId(),searchText)) {
 //                    filteredTasks.add(task);
-//                    if (task.getDistanceFromUser() > 0 && task.getDistanceFromUser() <= Utils.getLocationBuffer(Utils.isCurrentTargetLevelStructure()))
+//                    if (task.getDistanceFromUser() > 0 && task.getDistanceFromUser() <= Utils.getLocationBuffer())
 //                        withinBuffer++;
 //                }
 //            }
@@ -759,7 +759,7 @@ public class TaskRegisterFragmentPresenter extends BaseFormFragmentPresenter imp
 //        for (TaskDetails taskDetails : tasks) {
 //            if (matchesTask(taskDetails, pattern, filterStatus, filterTaskCode, filterInterventionUnitTasks)) {
 //                filteredTasks.add(taskDetails);
-//                if (taskDetails.getDistanceFromUser() > 0 && taskDetails.getDistanceFromUser() <= Utils.getLocationBuffer(Utils.isCurrentTargetLevelStructure()))
+//                if (taskDetails.getDistanceFromUser() > 0 && taskDetails.getDistanceFromUser() <= Utils.getLocationBuffer())
 //                    withinBuffer++;
 //            }
 //        }

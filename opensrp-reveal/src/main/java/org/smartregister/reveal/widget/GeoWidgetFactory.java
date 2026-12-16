@@ -517,7 +517,7 @@ public class GeoWidgetFactory implements FormWidgetFactory, LifeCycleListener {
 //                        }
 //                    });
 //                }
-////                float bufferRadius = getLocationBuffer(isCurrentTargetLevelStructure()) / getPixelsPerDPI(context.getResources());
+////                float bufferRadius = getLocationBuffer() / getPixelsPerDPI(context.getResources());
 ////                mapView.setLocationBufferRadius(bufferRadius);
 //
 //                if (finalSelectedFeature != null || (operationalAreaFeature != null && !finalLocationComponentActive)) {
@@ -836,7 +836,7 @@ private static void writeValues(JsonFormFragmentView formFragmentView, String st
 //import static org.smartregister.reveal.util.Utils.getLocationBuffer;
 //import static org.smartregister.reveal.util.Utils.getPixelsPerDPI;
 //import static org.smartregister.reveal.util.Utils.getSatelliteStyle;
-//import static org.smartregister.reveal.util.Utils.isCurrentTargetLevelStructure;
+//import static org.smartregister.reveal.util.Utils.isLitePlan;
 //import static org.smartregister.reveal.util.Utils.isGeoFencedEnabled;
 //
 //import android.app.Activity;
@@ -1113,7 +1113,7 @@ private static void writeValues(JsonFormFragmentView formFragmentView, String st
 //                mapboxMap.getUiSettings().setRotateGesturesEnabled(false);
 //
 //                mapView.setMapboxMap(mapboxMap);
-//                float bufferRadius = getLocationBuffer(isCurrentTargetLevelStructure()) / getPixelsPerDPI(context.getResources());
+//                float bufferRadius = getLocationBuffer() / getPixelsPerDPI(context.getResources());
 //                mapView.setLocationBufferRadius(bufferRadius);
 //
 //

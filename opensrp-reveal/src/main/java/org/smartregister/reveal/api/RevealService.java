@@ -32,6 +32,10 @@ public interface RevealService {
 
     String LOCATION_STRUCTURE_URL = "/rest/location/sync";
 
+    // Every level the user's teams are assigned to (selected, descendants, ancestors); scope is
+    // resolved server side from the user's plan assignments. Replaces jurisdiction/structure pulls.
+    String LOCATION_ASSIGNED_SYNC_URL = "/rest/location/sync/assigned";
+
     String HDSS_SEARCH_URL = "/rest/hdss/search";
     String HDSS_SYNC_URL = "/rest/hdss/sync";
     String HDSS_FILE_URL = "/rest/hdss/file";

@@ -6,7 +6,7 @@ import static org.smartregister.reveal.util.Constants.DatabaseKeys.SYNC_STATUS;
 import static org.smartregister.reveal.util.Constants.DatabaseKeys.TASK_SYNC_STATUS;
 import static org.smartregister.reveal.util.Constants.Tables.CLIENT_TABLE;
 import static org.smartregister.reveal.util.Constants.Tables.EVENT_TABLE;
-import static org.smartregister.reveal.util.Constants.Tables.STRUCTURE_TABLE;
+import static org.smartregister.reveal.util.Constants.DatabaseKeys.LOCATION_TABLE;
 import static org.smartregister.reveal.util.Constants.Tables.TASK_TABLE;
 
 import java.util.Set;
@@ -109,6 +109,6 @@ public class BaseDrawerInteractor implements BaseDrawerContract.Interactor {
                 "UNION ALL\n" +
                 String.format("SELECT %s FROM %s WHERE %s <> ?\n", TASK_SYNC_STATUS, TASK_TABLE, TASK_SYNC_STATUS) +
                 "UNION ALL\n" +
-                String.format("SELECT %s FROM %s WHERE %s <> ?\n", STRUCTURE_SYNC_STATUS, STRUCTURE_TABLE, STRUCTURE_SYNC_STATUS);
+                String.format("SELECT %s FROM %s WHERE %s <> ?\n", STRUCTURE_SYNC_STATUS, LOCATION_TABLE, STRUCTURE_SYNC_STATUS);
     }
 }

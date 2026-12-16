@@ -293,7 +293,7 @@ public class ListTaskPresenter implements ListTaskContract.Presenter, PasswordRe
 //        listTaskView.hideProgressDialog();
 //        setChangeMapPosition(drawerPresenter.isChangedCurrentSelection() || (drawerPresenter.isChangedCurrentSelection() && changeMapPosition));
 //        drawerPresenter.setChangedCurrentSelection(false);
-//        if (structuresGeoJson.has(FEATURES) && StringUtils.isNotBlank(PreferencesUtil.getInstance().getCurrentPlanTargetLevel())) {
+//        if (structuresGeoJson.has(FEATURES) && StringUtils.isNotBlank(PreferencesUtil.getInstance().getCurrentPlanId())) {
 //            featureCollection = FeatureCollection.fromJson(structuresGeoJson.toString());
 //            isTasksFiltered = false;
 //            if (filterParams != null && !filterParams.getCheckedFilters().isEmpty() && StringUtils.isBlank(searchPhrase)) {
@@ -331,7 +331,7 @@ public class ListTaskPresenter implements ListTaskContract.Presenter, PasswordRe
         listTaskView.hideProgressDialog();
         setChangeMapPosition(drawerPresenter.isChangedCurrentSelection() || (drawerPresenter.isChangedCurrentSelection() && changeMapPosition));
         drawerPresenter.setChangedCurrentSelection(false);
-        if (structuresGeoJson.has(FEATURES) && StringUtils.isNotBlank(PreferencesUtil.getInstance().getCurrentPlanTargetLevel())) {
+        if (structuresGeoJson.has(FEATURES) && StringUtils.isNotBlank(PreferencesUtil.getInstance().getCurrentPlanId())) {
             Timber.tag("WriteValue").i("fetchLocationsWithParents structuresGeoJson .has(FEATURES)");
 
             featureCollection = FeatureCollection.fromJson(structuresGeoJson.toString());
@@ -575,26 +575,7 @@ public class ListTaskPresenter implements ListTaskContract.Presenter, PasswordRe
         // how GeoJsonUtils populates the per-feature form properties. Upper-level/admin tasks may
         // have no matching action with a form, in which case these stay null and onLocationValidated
         // falls back to the default form-by-intervention path.
-        this.formForTask = null;
-        this.formTemplate = null;
-        this.formJson = null;
-        PlanDefinition planDefinition = RevealApplication.getInstance().getPlanDefinitionRepository()
-                .findPlanDefinitionById(PreferencesUtil.getInstance().getCurrentPlanId());
-        if (planDefinition != null && planDefinition.getActions() != null) {
-            for (org.smartregister.domain.Action action : planDefinition.getActions()) {
-                if (action.getForm() != null && action.getCode() != null
-                        && action.getCode().equals(task.getCode())) {
-                    this.formForTask = action.getForm().getName();
-                    if (action.getForm().isTemplate()) {
-                        this.formTemplate = action.getForm().getTitle();
-                        if (action.getForm().getPayload() != null) {
-                            this.formJson = action.getForm().getPayload();
-                        }
-                    }
-                    break;
-                }
-            }
-        }
+        resolveFormForTaskCode(task.getCode());
 
         // Stamp the chosen task onto the selected (polygon) feature. The feature's task properties
         // are otherwise collapsed to the LAST task of the location (see GeoJsonUtils), so the
@@ -612,6 +593,38 @@ public class ListTaskPresenter implements ListTaskContract.Presenter, PasswordRe
             validateUserLocation();
         } else {
             onLocationValidated();
+        }
+    }
+
+    /**
+     * Sets {@link #formForTask}, {@link #formTemplate} and {@link #formJson} from the current
+     * plan's action whose code matches the task code (null when no action with a form matches).
+     * The form payload is looked up here, once per tap, instead of being carried on every map
+     * feature.
+     */
+    private void resolveFormForTaskCode(String taskCode) {
+        this.formForTask = null;
+        this.formTemplate = null;
+        this.formJson = null;
+        if (taskCode == null) {
+            return;
+        }
+        PlanDefinition planDefinition = RevealApplication.getInstance().getPlanDefinitionRepository()
+                .findPlanDefinitionById(PreferencesUtil.getInstance().getCurrentPlanId());
+        if (planDefinition != null && planDefinition.getActions() != null) {
+            for (org.smartregister.domain.Action action : planDefinition.getActions()) {
+                if (action.getForm() != null && action.getCode() != null
+                        && action.getCode().equals(taskCode)) {
+                    this.formForTask = action.getForm().getName();
+                    if (action.getForm().isTemplate()) {
+                        this.formTemplate = action.getForm().getTitle();
+                        if (action.getForm().getPayload() != null) {
+                            this.formJson = action.getForm().getPayload();
+                        }
+                    }
+                    break;
+                }
+            }
         }
     }
 
@@ -661,16 +674,37 @@ public class ListTaskPresenter implements ListTaskContract.Presenter, PasswordRe
             return;
         }
 
+        // A location can hold several tasks, but the feature only carries the LAST one (see
+        // GeoJsonUtils). When there is more than one, load them all and let the user choose, the
+        // same flow as tapping an upper-level polygon: onTasksForLocationFetched opens the task
+        // selection screen (or acts directly if the DB turns out to hold a single task), and the
+        // chosen task comes back through onTaskSelected.
+        if (getTaskCount(feature) > 1) {
+            listTaskInteractor.fetchTasksForLocation(
+                    PreferencesUtil.getInstance().getCurrentPlanId(), feature.id(), feature);
+            return;
+        }
+        // TODO: a single task with a recapture limit (details.limitCounter) should also go through
+        //  fetchTasksForLocation -> TaskSelectionActivity, so its earlier passes and "Edit details"
+        //  are reachable; opening directly saves a CAPTURE pre-filled from the last event.
+        //  See change tracking/location-sync-by-assignment-handoff.md (TODO section).
+
         String businessStatus = getPropertyValue(feature, FEATURE_SELECT_TASK_BUSINESS_STATUS);
         String code = getPropertyValue(feature, TASK_CODE);
-        String formForTaskFromFeature = getPropertyValue(feature, FORM_FOR_TASK);
-        String formTemplateFromFeature = getPropertyValue(feature, FORM_TEMPLATE);
-        String formJsonFromFeature = getPropertyValue(feature,FORM_JSON_FOR_TASK);
 
         selectedFeatureInterventionType = code;
-        formForTask = formForTaskFromFeature;
-        formTemplate = formTemplateFromFeature;
-        formJson = formJsonFromFeature;
+        // Form metadata comes from the plan (features no longer carry the form payload).
+        resolveFormForTaskCode(code);
+        // openFormJson / openTemplate read these off the selected feature.
+        if (formForTask != null) {
+            feature.addStringProperty(FORM_FOR_TASK, formForTask);
+        }
+        if (formTemplate != null) {
+            feature.addStringProperty(FORM_TEMPLATE, formTemplate);
+        }
+        if (formJson != null) {
+            feature.addStringProperty(FORM_JSON_FOR_TASK, formJson);
+        }
 
       Timber.tag("TestFrag").i("ListTaskPresenter onFeatureSelectedByNormalClick feature clicked");
       Timber.tag("TestFrag").i("ListTaskPresenter formTemplate=%s, formForTask=%s, code=%s, businessStatus=%s, formJson=%s",

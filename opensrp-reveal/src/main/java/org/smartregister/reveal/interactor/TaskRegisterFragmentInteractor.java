@@ -86,7 +86,7 @@ public class TaskRegisterFragmentInteractor extends BaseInteractor
   private int structuresWithinBuffer = 0;
 
   public TaskRegisterFragmentInteractor(TaskRegisterFragmentContract.Presenter presenter) {
-    this(presenter, Utils.getLocationBuffer(Utils.isCurrentTargetLevelStructure()));
+    this(presenter, Utils.getLocationBuffer());
   }
 
   @VisibleForTesting

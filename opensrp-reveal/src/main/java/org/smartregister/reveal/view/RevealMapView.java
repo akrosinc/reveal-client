@@ -69,7 +69,7 @@ public class RevealMapView extends MapView {
         if (mapboxMap == null) return;
 
         double targetZoom;
-        if (!Utils.isCurrentTargetLevelStructure()) {
+        if (Utils.isLitePlan()) {
             targetZoom = MAX_SELECT_ZOOM_LEVEL;
         } else {
             targetZoom = Math.max(newZoom, MY_LOCATION_ZOOM_LEVEL);
@@ -185,7 +185,7 @@ public class RevealMapView extends MapView {
 //
 //    @Override
 //    public void centerMap(@NonNull LatLng point, int animateToNewTargetDuration, double newZoom) {
-//        if (!Utils.isCurrentTargetLevelStructure()) {
+//        if (Utils.isLitePlan()) {
 //            super.centerMap(point, animateToNewTargetDuration, MAX_SELECT_ZOOM_LEVEL);
 //        } else {
 //            super.centerMap(point, animateToNewTargetDuration, newZoom > MY_LOCATION_ZOOM_LEVEL ? newZoom : MY_LOCATION_ZOOM_LEVEL);

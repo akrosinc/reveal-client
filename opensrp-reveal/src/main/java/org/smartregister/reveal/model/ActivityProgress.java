@@ -1,5 +1,8 @@
 package org.smartregister.reveal.model;
 
+import java.util.Map;
+import java.util.Objects;
+
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -23,6 +26,11 @@ public class ActivityProgress {
     private int notVisited;
     private int inProgress;
     private int complete;
+    /**
+     * Task count per normalised business status ({@code ActivityProgressEvaluator.normalise}), the
+     * facts plan config rules are evaluated against. Wire name matches the server DTO.
+     */
+    private Map<String, Integer> statusCounts;
     private Long serverVersion;
 
     /** One of BaseRepository.TYPE_Created / TYPE_Unsynced / TYPE_Synced. Not sent to the server. */
@@ -37,7 +45,7 @@ public class ActivityProgress {
 
     public ActivityProgress(String planIdentifier, String locationIdentifier,
                             ActivityProgressState state, int total, int notVisited, int inProgress,
-                            int complete) {
+                            int complete, Map<String, Integer> statusCounts) {
         this.planIdentifier = planIdentifier;
         this.locationIdentifier = locationIdentifier;
         this.state = state;
@@ -45,6 +53,7 @@ public class ActivityProgress {
         this.notVisited = notVisited;
         this.inProgress = inProgress;
         this.complete = complete;
+        this.statusCounts = statusCounts;
     }
 
     /** True when the evaluated values (not the sync metadata) are the same. */
@@ -54,6 +63,7 @@ public class ActivityProgress {
                 && total == other.total
                 && notVisited == other.notVisited
                 && inProgress == other.inProgress
-                && complete == other.complete;
+                && complete == other.complete
+                && Objects.equals(statusCounts, other.statusCounts);
     }
 }

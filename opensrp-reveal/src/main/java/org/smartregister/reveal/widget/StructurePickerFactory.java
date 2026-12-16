@@ -985,7 +985,7 @@ private void createBoundaryLayer(MapboxMap mapboxMap, com.mapbox.geojson.Feature
 //import static org.smartregister.reveal.util.Utils.getPixelsPerDPI;
 //import static org.smartregister.reveal.util.Utils.getPropertyValue;
 //import static org.smartregister.reveal.util.Utils.getSatelliteStyle;
-//import static org.smartregister.reveal.util.Utils.isCurrentTargetLevelStructure;
+//import static org.smartregister.reveal.util.Utils.isLitePlan;
 //import static org.smartregister.reveal.util.Utils.isGeoFencedEnabled;
 //
 //import android.app.Activity;
@@ -1341,7 +1341,7 @@ private void createBoundaryLayer(MapboxMap mapboxMap, com.mapbox.geojson.Feature
 //
 //            mapView.setMapboxMap(mapboxMap);
 //            float bufferRadius =
-//                getLocationBuffer(isCurrentTargetLevelStructure())
+//                getLocationBuffer()
 //                    / getPixelsPerDPI(context.getResources());
 //            mapView.setLocationBufferRadius(bufferRadius);
 //

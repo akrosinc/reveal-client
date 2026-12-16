@@ -49,7 +49,7 @@ import static org.smartregister.reveal.util.Utils.getDrawOperationalAreaBoundary
 import static org.smartregister.reveal.util.Utils.getLocationBuffer;
 import static org.smartregister.reveal.util.Utils.getSatelliteStyle;
 import static org.smartregister.reveal.util.Utils.getSyncEntityString;
-import static org.smartregister.reveal.util.Utils.isCurrentTargetLevelStructure;
+import static org.smartregister.reveal.util.Utils.isLitePlan;
 import static org.smartregister.reveal.util.Utils.isZambiaIRSLite;
 
 import android.Manifest;
@@ -352,14 +352,11 @@ public class ListTasksActivity extends BaseMapActivity implements ListTaskContra
 
         layerSwitcherFab = findViewById(R.id.fab_mapview_layerSwitcher);
 
-//        if (StringUtils.isNotBlank(PreferencesUtil.getInstance().getCurrentPlanTargetLevel())) {
-//            initializeMapView(savedInstanceState);
-//        }
-        if (StringUtils.isNotBlank(PreferencesUtil.getInstance().getCurrentPlanTargetLevel())) {
-            Log.d(TAG, "Target level valid. Calling initializeMapView.");
+        if (StringUtils.isNotBlank(PreferencesUtil.getInstance().getCurrentPlanId())) {
+            Log.d(TAG, "Plan selected. Calling initializeMapView.");
             initializeMapView(savedInstanceState);
         } else {
-            Log.d(TAG, "Target level is BLANK. MapView NOT initialized.");
+            Log.d(TAG, "No plan selected. MapView NOT initialized.");
         }
 
         drawerView.initializeDrawerLayout();
@@ -447,7 +444,7 @@ public class ListTasksActivity extends BaseMapActivity implements ListTaskContra
 
         findViewById(R.id.register_family).setOnClickListener(this);
 
-        if (!org.smartregister.reveal.util.Utils.isCurrentTargetLevelStructure()) {
+        if (org.smartregister.reveal.util.Utils.isLitePlan()) {
             findViewById(R.id.btn_add_structure).setVisibility(View.GONE);
         }
         if (Country.SENEGAL.equals(getCountry()) || Country.SENEGAL.equals(getCountry())) {
@@ -970,9 +967,9 @@ public void positionMyLocationAndLayerSwitcher() {
                                             List<Feature> parentLocations) {
 
         // 1. Toggle button visibility
-        if (StringUtils.isNotBlank(PreferencesUtil.getInstance().getCurrentPlanTargetLevel()) && isChangeMapPosition) {
+        if (StringUtils.isNotBlank(PreferencesUtil.getInstance().getCurrentPlanId()) && isChangeMapPosition) {
             if (addStructureButton != null) {
-                addStructureButton.setVisibility(org.smartregister.reveal.util.Utils.isCurrentTargetLevelStructure() ? View.VISIBLE : View.GONE);
+                addStructureButton.setVisibility(!org.smartregister.reveal.util.Utils.isLitePlan() ? View.VISIBLE : View.GONE);
             }
         }
 
@@ -1150,7 +1147,7 @@ public void positionMyLocationAndLayerSwitcher() {
                 }
 
                 // IRS Lite OA Boundaries
-                if (!org.smartregister.reveal.util.Utils.isCurrentTargetLevelStructure()) {
+                if (org.smartregister.reveal.util.Utils.isLitePlan()) {
                     Map<String, String> featureToLayerMapping = new HashMap<>();
                     for (Feature feature : featureCollection.features()) {
                         drawIRSLiteOABoundaryLayer(style, feature);
@@ -1266,7 +1263,7 @@ public void displaySelectedFeature(Feature feature, LatLng clickedPoint, double 
         );
     }
 
-    if (selectedGeoJsonSource != null && org.smartregister.reveal.util.Utils.isCurrentTargetLevelStructure()) {
+    if (selectedGeoJsonSource != null && !org.smartregister.reveal.util.Utils.isLitePlan()) {
         selectedGeoJsonSource.setGeoJson(FeatureCollection.fromFeature(feature));
     }
 }
@@ -1555,13 +1552,13 @@ public Location getUserCurrentLocation() {
 
     @Override
     public void onDrawerClosed() {
-        // If a plan (and therefore a target level) was selected after onCreate ran with a blank
-        // target level, the MapView was never initialized this session. Initialize it now so its
-        // onStyleLoaded callback flushes any pending map data cached in setGeoJsonSourceWithParents.
-        // Without this, the map stays grey until the activity is recreated (logout/login).
+        // If a plan was selected after onCreate ran with no plan, the MapView was never
+        // initialized this session. Initialize it now so its onStyleLoaded callback flushes any
+        // pending map data cached in setGeoJsonSourceWithParents. Without this, the map stays grey
+        // until the activity is recreated (logout/login).
         if (!mapViewInitialized
-                && StringUtils.isNotBlank(PreferencesUtil.getInstance().getCurrentPlanTargetLevel())) {
-            Log.d(TAG, "Target level now valid on drawer close. Initializing deferred MapView.");
+                && StringUtils.isNotBlank(PreferencesUtil.getInstance().getCurrentPlanId())) {
+            Log.d(TAG, "Plan now selected on drawer close. Initializing deferred MapView.");
             initializeMapView(savedInstanceState);
         }
         listTaskPresenter.onDrawerClosed();
@@ -1812,7 +1809,7 @@ private class RefreshGeowidgetReceiver extends BroadcastReceiver {
         Bundle extras = intent.getExtras();
         boolean localSyncDone;
         if (extras != null && extras.getBoolean(UPDATE_LOCATION_BUFFER_RADIUS)) {
-            float bufferRadius = getLocationBuffer(isCurrentTargetLevelStructure());
+            float bufferRadius = getLocationBuffer();
 
             Location currentLocation = getLastKnownLocation();
             if (mMapboxMap != null && currentLocation != null) {

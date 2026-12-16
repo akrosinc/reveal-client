@@ -40,19 +40,31 @@ public class LocationRepository extends BaseRepository {
 
     protected static final String LOCATION_TABLE = "location";
 
+    protected static final String GEOGRAPHIC_LEVEL = "geographic_level";
+    protected static final String LATITUDE = "latitude";
+    protected static final String LONGITUDE = "longitude";
+
     protected static final String[] COLUMNS = new String[]{ID, UUID, PARENT_ID, NAME, GEOJSON};
 
+    // One table for every level (country ... structure). The old separate "structure" table is
+    // retired; devices start from a fresh install, so there is no upgrade path.
     private static final String CREATE_LOCATION_TABLE =
             "CREATE TABLE " + LOCATION_TABLE + " (" +
                     ID + " VARCHAR NOT NULL PRIMARY KEY," +
                     UUID + " VARCHAR , " +
                     PARENT_ID + " VARCHAR , " +
                     NAME + " VARCHAR , " +
+                    GEOGRAPHIC_LEVEL + " VARCHAR , " +
                     SYNC_STATUS + " VARCHAR DEFAULT " + BaseRepository.TYPE_Synced + ", " +
+                    LATITUDE + " FLOAT , " +
+                    LONGITUDE + " FLOAT , " +
                     GEOJSON + " VARCHAR NOT NULL ) ";
 
     private static final String CREATE_LOCATION_NAME_INDEX = "CREATE INDEX "
             + LOCATION_TABLE + "_" + NAME + "_ind ON " + LOCATION_TABLE + "(" + NAME + ")";
+
+    private static final String CREATE_LOCATION_PARENT_INDEX = "CREATE INDEX "
+            + LOCATION_TABLE + "_" + PARENT_ID + "_ind ON " + LOCATION_TABLE + "(" + PARENT_ID + ")";
 
     protected String getLocationTableName() {
         return LOCATION_TABLE;
@@ -61,6 +73,7 @@ public class LocationRepository extends BaseRepository {
     public static void createTable(SQLiteDatabase database) {
         database.execSQL(CREATE_LOCATION_TABLE);
         database.execSQL(CREATE_LOCATION_NAME_INDEX);
+        database.execSQL(CREATE_LOCATION_PARENT_INDEX);
     }
 
     public void addOrUpdate(Location location) {
@@ -71,6 +84,7 @@ public class LocationRepository extends BaseRepository {
         contentValues.put(UUID, location.getProperties().getUid());
         contentValues.put(PARENT_ID, location.getProperties().getParentId());
         contentValues.put(NAME, location.getProperties().getName());
+        contentValues.put(GEOGRAPHIC_LEVEL, location.getProperties().getGeographicLevel());
         contentValues.put(GEOJSON, gson.toJson(location));
         contentValues.put(SYNC_STATUS, location.getSyncStatus());
         getWritableDatabase().replace(getLocationTableName(), null, contentValues);
@@ -114,6 +128,31 @@ public class LocationRepository extends BaseRepository {
                 locationIds.add(cursor.getString(0));
             }
             cursor.close();
+        } catch (Exception e) {
+            Timber.tag("Reveal Exception").w(e);
+        } finally {
+            if (cursor != null)
+                cursor.close();
+        }
+        return locationIds;
+    }
+
+    /**
+     * Ids of every location except those on the given geographic level. Used where the caller
+     * means the user's areas rather than every location, e.g. excluding "structure" keeps the
+     * event sync filter and task groups the size they were when structures lived in their own
+     * table.
+     */
+    public List<String> getAllLocationIdsExceptLevel(String geographicLevel) {
+        Cursor cursor = null;
+        List<String> locationIds = new ArrayList<>();
+        try {
+            cursor = getReadableDatabase().rawQuery("SELECT " + ID + " FROM " + getLocationTableName()
+                    + " WHERE " + GEOGRAPHIC_LEVEL + " IS NULL OR " + GEOGRAPHIC_LEVEL + " <> ?",
+                    new String[]{geographicLevel});
+            while (cursor.moveToNext()) {
+                locationIds.add(cursor.getString(0));
+            }
         } catch (Exception e) {
             Timber.tag("Reveal Exception").w(e);
         } finally {
@@ -216,8 +255,8 @@ public class LocationRepository extends BaseRepository {
       cursor =
           getReadableDatabase()
               .rawQuery(
-                  "SELECT l.name from structure s "
-                      + "left join "+getLocationTableName()+" l on s.parent_id = l._id "
+                  "SELECT l.name from " + getLocationTableName() + " s "
+                      + "left join " + getLocationTableName() + " l on s.parent_id = l._id "
                       + "WHERE s._id = ? limit 1",
                   new String[] {locationId});
             if (cursor.moveToNext()) {

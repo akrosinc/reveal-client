@@ -1459,7 +1459,7 @@ public class RevealJsonFormUtils {
         List<FormLocation> formLocations = LocationHelper.getInstance().generateLocationHierarchyTree(false, hierarchyGeographicLevels);
 
         String parentName;
-        if (PreferencesUtil.getInstance().getCurrentPlanTargetLevel().equals("structure")) {
+        if (!Utils.isLitePlan()) {
             parentName = PreferencesUtil.getInstance().getCurrentFacility();
         } else {
             parentName = PreferencesUtil.getInstance().getCurrentOperationalArea();
@@ -1500,7 +1500,7 @@ public class RevealJsonFormUtils {
         List<FormLocation> formLocations = LocationHelper.getInstance().generateLocationHierarchyTree(false, hierarchyGeographicLevels);
 
         String parentName;
-        if (PreferencesUtil.getInstance().getCurrentPlanTargetLevel().equals("structure")) {
+        if (!Utils.isLitePlan()) {
             parentName = PreferencesUtil.getInstance().getCurrentFacility();
         } else {
             parentName = PreferencesUtil.getInstance().getCurrentOperationalArea();

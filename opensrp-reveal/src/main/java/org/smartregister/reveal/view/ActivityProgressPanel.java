@@ -249,6 +249,9 @@ public class ActivityProgressPanel {
         text.append("   ");
         for (ActivityProgressState state : ActivityProgressState.values()) {
             int count = levelCounts == null || levelCounts.get(state) == null ? 0 : levelCounts.get(state);
+            if (count == 0 && !state.isAlwaysShown()) {
+                continue;
+            }
             int start = text.length();
             text.append("\u25CF");
             text.setSpan(new ForegroundColorSpan(Color.parseColor(state.getColorHex())), start, text.length(),

@@ -241,8 +241,9 @@ public static void forceRestartSync() {
     return val == null ? defaultValue : val.toString();
   }
 
-  public static Float getLocationBuffer(boolean isTargetLevelStructure) {
-    return isTargetLevelStructure
+  /** Location buffer radius: the Lite radius for Lite plans, the normal radius otherwise. */
+  public static Float getLocationBuffer() {
+    return !isLitePlan()
         ? Float.valueOf(
             getGlobalConfig(
                 CONFIGURATION.LOCATION_BUFFER_RADIUS_IN_METRES,
@@ -688,33 +689,49 @@ public static void forceRestartSync() {
     return mapList;
   }
 
+  /** Server intervention type codes (lookup_intervention_type.code) for the Lite interventions. */
+  public static final String IRS_LITE_INTERVENTION = "IRS_LITE";
+
+  public static final String MDA_LITE_INTERVENTION = "MDA_LITE";
+
+  /**
+   * Whether the current plan is a Lite intervention (IRS_LITE / MDA_LITE), from the plan's
+   * intervention type. Replaces the old plan target level check ("not structure" meant Lite).
+   */
+  public static boolean isLitePlan() {
+    PreferencesUtil prefs = PreferencesUtil.getInstance();
+    String interventionType = prefs.getInterventionTypeForPlan(prefs.getCurrentPlanId());
+    return IRS_LITE_INTERVENTION.equals(interventionType)
+        || MDA_LITE_INTERVENTION.equals(interventionType);
+  }
+
   public static boolean isZambiaIRSLite() {
-    return (!isCurrentTargetLevelStructure() && Country.ZAMBIA.equals(getBuildCountry()));
+    return (isLitePlan() && Country.ZAMBIA.equals(getBuildCountry()));
   }
 
   public static int getMaxZoomLevel() {
-    return !isCurrentTargetLevelStructure()
+    return isLitePlan()
         ? getSelectJurisdictionMaxSelectZoomLevel()
         : getMaxSelectZoomLevel();
   }
 
   public static boolean isKenyaMDALite() {
-    return (!isCurrentTargetLevelStructure() && Country.KENYA.equals(getBuildCountry()));
+    return (isLitePlan() && Country.KENYA.equals(getBuildCountry()));
   }
 
   public static boolean isRwandaMDALite() {
-    return (!isCurrentTargetLevelStructure()
+    return (isLitePlan()
         && (Country.RWANDA.equals(getBuildCountry()) || getBuildCountry() == Country.RWANDA_EN));
   }
 
   public static boolean isZambiaIRSFull() {
-    return getBuildCountry() == Country.ZAMBIA && isCurrentTargetLevelStructure();
+    return getBuildCountry() == Country.ZAMBIA && !isLitePlan();
   }
 
   public static boolean isMDALite() {
     return Country.KENYA.equals(getBuildCountry())
         || Country.RWANDA.equals(getBuildCountry())
-        || getBuildCountry() == Country.RWANDA_EN && !isCurrentTargetLevelStructure();
+        || getBuildCountry() == Country.RWANDA_EN && isLitePlan();
   }
 
   public static Integer getMaxSelectZoomLevel() {
@@ -758,10 +775,6 @@ public static void forceRestartSync() {
     sharedPreferences.savePreference(ADMIN_PASSWORD_ENTERED, String.valueOf(passwordEntered));
   }
 
-  public static boolean isCurrentTargetLevelStructure() {
-    return STRUCTURE.equalsIgnoreCase(PreferencesUtil.getInstance().getCurrentPlanTargetLevel());
-  }
-
   public static boolean buildCountryHasIndicators() {
     return getBuildCountry() == Country.ZAMBIA
         || getBuildCountry() == Country.NAMIBIA
@@ -786,8 +799,8 @@ public static void forceRestartSync() {
 
   @NonNull
   public static String getSatelliteStyle(Context context) {
-    return org.smartregister.reveal.util.Utils.isCurrentTargetLevelStructure()
-        ? context.getString(R.string.reveal_satellite_style)
-        : context.getString(R.string.reveal_select_jurisdiction_style);
+    return isLitePlan()
+        ? context.getString(R.string.reveal_select_jurisdiction_style)
+        : context.getString(R.string.reveal_satellite_style);
   }
 }

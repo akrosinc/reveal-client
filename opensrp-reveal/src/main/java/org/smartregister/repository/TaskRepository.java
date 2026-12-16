@@ -767,7 +767,7 @@ public class TaskRepository extends BaseRepository {
     public boolean updateTaskStructureIdsFromExistingStructures() {
 
         try {
-            getReadableDatabase().execSQL(String.format("UPDATE %s SET %s =(SELECT %s FROM structure WHERE %s = %s) WHERE %s IS NULL",
+            getReadableDatabase().execSQL(String.format("UPDATE %s SET %s =(SELECT %s FROM location WHERE %s = %s) WHERE %s IS NULL",
                     TASK_TABLE, STRUCTURE_ID, ID, ID, FOR, STRUCTURE_ID));
             return true;
         } catch (Exception e) {

@@ -189,7 +189,6 @@ public interface Constants {
         public static String GPS_ACCURACY = "GPS_ACCURACY";
         public static String ADMIN_PASSWORD_ENTERED = "ADMIN_PASSWORD_ENTERED";
         public static String TOTAL_SYNC_PROGRESS = "TOTAL_SYNC_PROGRESS";
-        public static String CURRENT_PLAN_TARGET_LEVEL = "CURRENT_PLAN_TARGET_LEVEL";
 
         public static String SELECTED_COMPOUND_ID = "SELECTED_COMPOUND_ID";
         public static String SELECTED_HOUSEHOLD_ID = "SELECTED_HOUSEHOLD_ID";
@@ -431,7 +430,7 @@ public interface Constants {
         public static String CLIENT_TABLE = "client";
         public static String EVENT_TABLE = "event";
         public static String TASK_TABLE = "task";
-        public static String STRUCTURE_TABLE = "structure";
+        // No STRUCTURE_TABLE: every level (structures included) lives in DatabaseKeys.LOCATION_TABLE.
         public static String EC_EVENTS_TABLE = "ec_events";
         public static String EC_EVENTS_SEARCH_TABLE = "ec_events_search";
         public static String SPRAYED_STRUCTURES = "sprayed_structures";

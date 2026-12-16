@@ -7,7 +7,6 @@ import static org.smartregister.reveal.util.Constants.Preferences.CURRENT_OPERAT
 import static org.smartregister.reveal.util.Constants.Preferences.CURRENT_OPERATIONAL_AREA_ID;
 import static org.smartregister.reveal.util.Constants.Preferences.CURRENT_PLAN;
 import static org.smartregister.reveal.util.Constants.Preferences.CURRENT_PLAN_ID;
-import static org.smartregister.reveal.util.Constants.Preferences.CURRENT_PLAN_TARGET_LEVEL;
 import static org.smartregister.reveal.util.Constants.Preferences.CURRENT_PROVINCE;
 import static org.smartregister.reveal.util.Constants.Preferences.FACILITY_LEVEL;
 import static org.smartregister.reveal.util.Constants.Preferences.HDSS_MAX_SERVER_VERSION;
@@ -218,12 +217,7 @@ public class PreferencesUtil {
         return allSharedPreferences.getBooleanPreference(ALL_LOCATIONS_SYNCED);
     }
 
-    public String getCurrentPlanTargetLevel(){
-        return allSharedPreferences.getPreference(CURRENT_PLAN_TARGET_LEVEL);
-    }
-    public void setCurrentPlanTargetLevel(String value){
-        allSharedPreferences.savePreference(CURRENT_PLAN_TARGET_LEVEL, value);
-    }
+
 
     public void setBaseURL(String baseURL){
         allSharedPreferences.savePreference(AllConstants.DRISHTI_BASE_URL,baseURL);

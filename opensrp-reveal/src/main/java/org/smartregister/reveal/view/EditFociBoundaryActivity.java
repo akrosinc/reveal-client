@@ -458,7 +458,7 @@ public class EditFociBoundaryActivity extends BaseMapActivity implements EditFoc
 //import static org.smartregister.reveal.util.Utils.getLocationBuffer;
 //import static org.smartregister.reveal.util.Utils.getPixelsPerDPI;
 //import static org.smartregister.reveal.util.Utils.getSatelliteStyle;
-//import static org.smartregister.reveal.util.Utils.isCurrentTargetLevelStructure;
+//import static org.smartregister.reveal.util.Utils.isLitePlan;
 //
 ///**
 // * Created by Richard Kareko on 5/13/20.
@@ -540,7 +540,7 @@ public class EditFociBoundaryActivity extends BaseMapActivity implements EditFoc
 //                mapboxMap.getUiSettings().setRotateGesturesEnabled(false);
 //
 //                kujakuMapView.setMapboxMap(mapboxMap);
-//                float bufferRadius = getLocationBuffer(isCurrentTargetLevelStructure()) / getPixelsPerDPI(getResources());
+//                float bufferRadius = getLocationBuffer() / getPixelsPerDPI(getResources());
 //                kujakuMapView.setLocationBufferRadius(bufferRadius);
 //
 //

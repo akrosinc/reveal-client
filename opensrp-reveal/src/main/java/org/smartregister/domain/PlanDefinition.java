@@ -4,6 +4,7 @@ package org.smartregister.domain;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import java.io.Serializable;
 import java.util.List;
+import java.util.Map;
 import lombok.Getter;
 import lombok.Setter;
 import org.joda.time.LocalDate;
@@ -60,6 +61,14 @@ public class PlanDefinition implements Comparable<PlanDefinition> , Serializable
 
     @JsonProperty
     private List<String> hierarchyGeographicLevels;
+
+    /**
+     * Rules for evaluating a location's ActivityProgress state, from the plan's config template.
+     * Held as a generic map (the rule format is not fixed yet, and a Map keeps this class
+     * Serializable); null when the plan has no template, in which case built-in defaults apply.
+     */
+    @JsonProperty
+    private Map<String, Object> activityProgressConfig;
 
     @Override
     public int compareTo(PlanDefinition o) {

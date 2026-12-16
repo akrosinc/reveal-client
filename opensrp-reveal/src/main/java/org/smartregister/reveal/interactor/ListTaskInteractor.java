@@ -458,7 +458,7 @@ public class ListTaskInteractor extends BaseInteractor {
 //                                    .getTasksByPlanAndGroup(plan, operationalAreaLocation.getId());
 //                        }
 //                        List<Location> structures ;
-//                        if(Utils.isCurrentTargetLevelStructure()){
+//                        if(!Utils.isLitePlan()){
 //                            structures = structureRepository.getLocationsByParentId(operationalAreaLocation.getId());
 //                        } else {
 //                            structures = revealApplication.getLocationRepository().getLocationsByParentId(operationalAreaLocation.getId());
@@ -565,12 +565,10 @@ public class ListTaskInteractor extends BaseInteractor {
 
 
                         }
-                        List<Location> structures;
-                        if (Utils.isCurrentTargetLevelStructure()) {
-                            structures = structureRepository.getLocationsByParentId(operationalAreaLocation.getId());
-                        } else {
-                            structures = revealApplication.getLocationRepository().getLocationsByParentId(operationalAreaLocation.getId());
-                        }
+                        // Children of the operational area at any level (structures included):
+                        // there is one location table, so no target-level branch.
+                        List<Location> structures = revealApplication.getLocationRepository()
+                                .getLocationsByParentId(operationalAreaLocation.getId());
 
                         // Tasks can live on the operational area itself and on its ancestor
                         // (admin/jurisdiction) locations, not just on structures below it. Pull

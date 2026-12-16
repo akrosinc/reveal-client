@@ -146,7 +146,7 @@ public class FilterTasksPresenter implements FilterTasksContract.Presenter {
 
     @Override
     public List<String> getBusinessStatusOptions() {
-        return  !Utils.isCurrentTargetLevelStructure() ? BusinessStatus.MDA_LITE_BUSINESS_STATUS : filterConfiguration.getBusinessStatusList() != null ? filterConfiguration.getBusinessStatusList() :
+        return  Utils.isLitePlan() ? BusinessStatus.MDA_LITE_BUSINESS_STATUS : filterConfiguration.getBusinessStatusList() != null ? filterConfiguration.getBusinessStatusList() :
                 Utils.isFocusInvestigation() ? BusinessStatus.FI_BUSINESS_STATUS : Utils.isMDA() ? BusinessStatus.MDA_BUSINESS_STATUS : BusinessStatus.IRS_BUSINESS_STATUS;
     }
 

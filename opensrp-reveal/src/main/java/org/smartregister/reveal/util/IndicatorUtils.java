@@ -403,7 +403,7 @@ public class IndicatorUtils {
     }
 
     public static IndicatorDetails getNamibiaIndicators(String locationId, String planId, SQLiteDatabase sqLiteDatabase) {
-        String query = "select" + " sum(ifNull(ss.nSprayableTotal,0)) as foundStruct" + " ,sum(ifNull(ss.nSprayedTotalFirst,0)+ifNull(ss.nSprayedTotalMop,0)) as sprayedStruct" + " ,sum(ifNull(nSprayableTotal,0)- ifNull(nSprayedTotalFirst,0) - ifnull(nSprayedTotalMop,0)) as notSprayedStruct" + " from sprayed_structures ss " + " join structure s on s._id=ss.id" + " where parent_id=? and ss.plan_id=?";
+        String query = "select" + " sum(ifNull(ss.nSprayableTotal,0)) as foundStruct" + " ,sum(ifNull(ss.nSprayedTotalFirst,0)+ifNull(ss.nSprayedTotalMop,0)) as sprayedStruct" + " ,sum(ifNull(nSprayableTotal,0)- ifNull(nSprayedTotalFirst,0) - ifnull(nSprayedTotalMop,0)) as notSprayedStruct" + " from sprayed_structures ss " + " join location s on s._id=ss.id" + " where parent_id=? and ss.plan_id=?";
         IndicatorDetails indicatorDetails = new IndicatorDetails();
         try (Cursor cursor = sqLiteDatabase.rawQuery(query, new String[]{locationId, planId})) {
             if (cursor.moveToNext()) {

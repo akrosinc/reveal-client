@@ -157,7 +157,9 @@ public class TaskServiceHelper extends BaseHelper {
     }
 
     protected List<String> getLocationIds() {
-        return CoreLibrary.getInstance().context().getLocationRepository().getAllLocationIds();
+        // Areas only (as before structures moved into the location table).
+        return CoreLibrary.getInstance().context().getLocationRepository()
+                .getAllLocationIdsExceptLevel(org.smartregister.reveal.util.Utils.STRUCTURE);
     }
 
     protected Set<String> getPlanDefinitionIds() {

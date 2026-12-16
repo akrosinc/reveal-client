@@ -8,7 +8,7 @@ import static org.smartregister.reveal.util.Constants.Map.CLICK_SELECT_RADIUS;
 import static org.smartregister.reveal.util.Utils.getLocationBuffer;
 import static org.smartregister.reveal.util.Utils.getPixelsPerDPI;
 import static org.smartregister.reveal.util.Utils.getSatelliteStyle;
-import static org.smartregister.reveal.util.Utils.isCurrentTargetLevelStructure;
+import static org.smartregister.reveal.util.Utils.isLitePlan;
 import static org.smartregister.reveal.util.Utils.isGeoFencedEnabled;
 
 import android.app.Activity;

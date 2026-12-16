@@ -163,7 +163,7 @@ public class FilterTasksActivity extends MultiLanguageActivity implements Filter
     private void setUpToggleButtonGroups() {
         populateToggleButtons(businessStatusLayout, presenter.getBusinessStatusOptions());
         populateToggleButtons(taskCodeLayout, presenter.getIntentionTypes());
-        if(org.smartregister.reveal.util.Utils.isCurrentTargetLevelStructure() )
+        if(!org.smartregister.reveal.util.Utils.isLitePlan() )
             populateToggleButtons(interventionTypeLayout, InterventionType.FILTERABLE_INTERVENTION_TYPES);
         if (filterConfiguration.isFormsLayoutEnabled() && filterConfiguration.getEventTypeList() != null) {
             populateToggleButtons(formNameLayout, filterConfiguration.getEventTypeList());

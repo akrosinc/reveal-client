@@ -30,15 +30,16 @@ import org.smartregister.view.controller.ANMLocationController;
 import java.io.IOException;
 import java.text.MessageFormat;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Set;
 
 import timber.log.Timber;
 
+import static org.smartregister.AllConstants.JURISDICTION_IDS;
 import static org.smartregister.account.AccountHelper.CONFIGURATION_CONSTANTS.IS_KEYCLOAK_CONFIGURED;
 import static org.smartregister.reveal.api.RevealService.USER_ASSIGNMENT_URL;
 import static org.smartregister.sync.helper.LocationServiceHelper.LOCATION_LAST_SYNC_DATE;
-import static org.smartregister.sync.helper.LocationServiceHelper.STRUCTURES_LAST_SYNC_DATE;
 import static org.smartregister.sync.helper.PlanIntentServiceHelper.PLAN_LAST_SYNC_DATE;
 import static org.smartregister.sync.helper.TaskServiceHelper.TASK_LAST_SYNC_DATE;
 
@@ -79,8 +80,18 @@ public class ValidateAssignmentHelper extends BaseHelper {
         httpAgent = CoreLibrary.getInstance().context().getHttpAgent();
     }
 
+    /**
+     * The assigned jurisdictions saved at login (plan assignment locations). Not every row of the
+     * location table: that table now also holds structures and other descendants, which are not
+     * assignments and would otherwise be treated as removed assignments and deleted.
+     */
     protected Set<String> getExistingJurisdictions() {
-        return new HashSet<>(locationRepository.getAllLocationIds());
+        String ids = allSharedPreferences.getPreference(JURISDICTION_IDS);
+        Set<String> jurisdictions = new HashSet<>();
+        if (StringUtils.isNotBlank(ids)) {
+            jurisdictions.addAll(Arrays.asList(ids.split(",")));
+        }
+        return jurisdictions;
     }
 
     public void validateUserAssignment() {
@@ -114,7 +125,6 @@ public class ValidateAssignmentHelper extends BaseHelper {
 
     private void resetSync() {
         allSharedPreferences.savePreference(LOCATION_LAST_SYNC_DATE, "0");
-        allSharedPreferences.savePreference(STRUCTURES_LAST_SYNC_DATE, "0");
         allSharedPreferences.savePreference(PLAN_LAST_SYNC_DATE, "0");
         allSharedPreferences.savePreference(TASK_LAST_SYNC_DATE, "0");
         allSharedPreferences.saveLastSyncDate(0);

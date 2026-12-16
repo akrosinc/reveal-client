@@ -49,9 +49,12 @@ public class RevealSyncConfiguration extends SyncConfiguration {
         if (locationRepository == null) {
             locationRepository = RevealApplication.getInstance().getLocationRepository();
         }
-        String value = TextUtils.join(",", locationRepository.getAllLocationIds());
+        // Structures now share the location table; keep the event sync filter to the user's areas
+        // (as before), not thousands of structure ids.
+        List<String> areaIds = locationRepository.getAllLocationIdsExceptLevel(Utils.STRUCTURE);
+        String value = TextUtils.join(",", areaIds);
       Log.d("SYNC_TRACE_RVL", "GET_SYNC_FILTER_VALUE t=" + System.currentTimeMillis()
-                + " locationCount=" + locationRepository.getAllLocationIds().size()
+                + " locationCount=" + areaIds.size()
                 + " isBlank=" + StringUtils.isBlank(value));
         return value;
     }

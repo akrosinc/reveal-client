@@ -125,6 +125,9 @@ public class PlanIntentServiceHelper extends BaseHelper {
                     Timber.tag("Reveal Exception").w(e, "EXCEPTION %s", e.toString());
                 }
             }
+            if (!Utils.isEmptyCollection(plans)) {
+                refreshActivityProgress();
+            }
             // update most recent server version
             if (!Utils.isEmptyCollection(plans)) {
                 batchFetchCount = plans.size();
@@ -141,6 +144,21 @@ public class PlanIntentServiceHelper extends BaseHelper {
         }
 
         return batchFetchCount;
+    }
+
+    /**
+     * A pulled plan may carry new activity progress rules: drop the parsed rules and re-evaluate
+     * every location (only rows whose state or counts change are rewritten). Failures are logged;
+     * they must not fail the plan sync.
+     */
+    private void refreshActivityProgress() {
+        try {
+            org.smartregister.reveal.util.ActivityProgressEvaluator.clearCache();
+            org.smartregister.reveal.application.RevealApplication.getInstance()
+                    .getActivityProgressRepository().recomputeAll();
+        } catch (Exception e) {
+            Timber.tag("Reveal Exception").w(e, "Unable to refresh activity progress after plan sync");
+        }
     }
 
     private void startPlanTrace(String action) {

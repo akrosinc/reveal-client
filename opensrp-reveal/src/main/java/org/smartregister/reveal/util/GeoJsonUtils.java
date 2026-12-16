@@ -37,7 +37,6 @@ import static org.smartregister.reveal.util.Constants.Properties.COMPOUND_ID;
 import static org.smartregister.reveal.util.Constants.Properties.FAMILY_MEMBER_NAMES;
 import static org.smartregister.reveal.util.Constants.Properties.FEATURE_SELECT_TASK_BUSINESS_STATUS;
 import static org.smartregister.reveal.util.Constants.Properties.FORM_FOR_TASK;
-import static org.smartregister.reveal.util.Constants.Properties.FORM_JSON_FOR_TASK;
 import static org.smartregister.reveal.util.Constants.Properties.FORM_TEMPLATE;
 import static org.smartregister.reveal.util.Constants.Properties.HOUSEHOLD_ID;
 import static org.smartregister.reveal.util.Constants.Properties.LOCATION_TYPE;
@@ -160,9 +159,9 @@ public class GeoJsonUtils {
                         taskProperties.put(FORM_FOR_TASK,action.getForm().getName());
                         if (action.getForm().isTemplate()){
                             taskProperties.put(FORM_TEMPLATE,action.getForm().getTitle());
-                            if (action.getForm().getPayload()!=null){
-                                taskProperties.put(FORM_JSON_FOR_TASK,action.getForm().getPayload());
-                            }
+                            // The form payload (tens of KB) is NOT copied onto every feature:
+                            // thousands of structures x payload ran the map out of memory. It is
+                            // resolved from the plan when a feature is tapped (ListTaskPresenter).
                         }
                     }
 

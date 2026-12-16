@@ -27,55 +27,26 @@ import timber.log.Timber;
 import static org.smartregister.AllConstants.ROWID;
 
 
+/**
+ * Transitional facade over the single {@code location} table. The separate {@code structure}
+ * table is retired: every level, structures included, lives in {@code location}. This class keeps
+ * the structure-flavoured methods (created-structure push, P2P batches, unsynced counts) so call
+ * sites keep working while they are moved to {@link LocationRepository}. It creates no table.
+ */
 public class StructureRepository extends LocationRepository {
-
-    public static String STRUCTURE_TABLE = "structure";
-    protected static final String SYNC_STATUS = "sync_status";
-
-    protected static final String LATITUDE = "latitude";
-    protected static final String LONGITUDE = "longitude";
-
-    private static final String CREATE_LOCATION_TABLE =
-            "CREATE TABLE " + STRUCTURE_TABLE + " (" +
-                    ID + " VARCHAR NOT NULL PRIMARY KEY," +
-                    UUID + " VARCHAR , " +
-                    PARENT_ID + " VARCHAR , " +
-                    NAME + " VARCHAR , " +
-                    SYNC_STATUS + " VARCHAR DEFAULT " + BaseRepository.TYPE_Synced + ", " +
-                    LATITUDE + " FLOAT , " +
-                    LONGITUDE + " FLOAT , " +
-                    GEOJSON + " VARCHAR NOT NULL ) ";
-
-    private static final String CREATE_LOCATION_PARENT_INDEX = "CREATE INDEX "
-            + STRUCTURE_TABLE + "_" + PARENT_ID + "_ind ON " + STRUCTURE_TABLE + "(" + PARENT_ID + ")";
 
     private MappingHelper helper;
 
-    public static void createTable(SQLiteDatabase database) {
-        database.execSQL(CREATE_LOCATION_TABLE);
-        database.execSQL(CREATE_LOCATION_PARENT_INDEX);
-    }
-
-    @Override
-    public void deleteLocations(@NonNull Set<String> locationIdentifiers) {
-        throw new UnsupportedOperationException("deleteLocations not supported for Structures");
-    }
-
-    @Override
-    public List<Location> getAllLocations() {
-        throw new UnsupportedOperationException("getAllLocations not supported for Structures");
-    }
-
     @Override
     protected String getLocationTableName() {
-        return STRUCTURE_TABLE;
+        return LOCATION_TABLE;
     }
 
     public List<Location> getAllUnsynchedCreatedStructures() {
         Cursor cursor = null;
         List<Location> structures = new ArrayList<>();
         try {
-            cursor = getReadableDatabase().rawQuery(String.format("SELECT *  FROM %s WHERE %s =?", STRUCTURE_TABLE, SYNC_STATUS), new String[]{BaseRepository.TYPE_Created});
+            cursor = getReadableDatabase().rawQuery(String.format("SELECT *  FROM %s WHERE %s =?", getLocationTableName(), SYNC_STATUS), new String[]{BaseRepository.TYPE_Created});
             while (cursor.moveToNext()) {
                 structures.add(readCursor(cursor));
             }
@@ -95,7 +66,7 @@ public class StructureRepository extends LocationRepository {
             values.put(ID, structureId);
             values.put(SYNC_STATUS, BaseRepository.TYPE_Synced);
 
-            getWritableDatabase().update(STRUCTURE_TABLE, values, ID + " = ?", new String[]{structureId});
+            getWritableDatabase().update(getLocationTableName(), values, ID + " = ?", new String[]{structureId});
         } catch (Exception e) {
             e.printStackTrace();
         }
@@ -106,8 +77,8 @@ public class StructureRepository extends LocationRepository {
             throw new IllegalArgumentException("id not provided");
         ContentValues contentValues = new ContentValues();
 
-        if (P2PUtil.checkIfExistsById(STRUCTURE_TABLE, location.getId(), getWritableDatabase())) {
-            int maxRowId = P2PUtil.getMaxRowId(STRUCTURE_TABLE, getWritableDatabase());
+        if (P2PUtil.checkIfExistsById(getLocationTableName(), location.getId(), getWritableDatabase())) {
+            int maxRowId = P2PUtil.getMaxRowId(getLocationTableName(), getWritableDatabase());
             contentValues.put(ROWID, ++maxRowId);
         }
 
@@ -115,6 +86,7 @@ public class StructureRepository extends LocationRepository {
         contentValues.put(UUID, location.getId());
         contentValues.put(PARENT_ID, location.getProperties().getParentId());
         contentValues.put(NAME, location.getProperties().getName());
+        contentValues.put(GEOGRAPHIC_LEVEL, location.getProperties().getGeographicLevel());
         contentValues.put(SYNC_STATUS, location.getSyncStatus());
         contentValues.put(GEOJSON, gson.toJson(location));
         if (location.getGeometry().getType().equals(Geometry.GeometryType.POINT)) {
@@ -174,7 +146,7 @@ public class StructureRepository extends LocationRepository {
         String query = "SELECT "
                 + ROWID
                 + ",* FROM "
-                + STRUCTURE_TABLE
+                + getLocationTableName()
                 + " WHERE "
                 + locationFilter
                 + ROWID
@@ -219,7 +191,7 @@ public class StructureRepository extends LocationRepository {
         Cursor cursor = null;
         int structuresCount = 0;
         try {
-            cursor = getReadableDatabase().rawQuery(String.format("SELECT count(*) FROM %s WHERE %s = ?", STRUCTURE_TABLE, SYNC_STATUS), new String[]{BaseRepository.TYPE_Created});
+            cursor = getReadableDatabase().rawQuery(String.format("SELECT count(*) FROM %s WHERE %s = ?", getLocationTableName(), SYNC_STATUS), new String[]{BaseRepository.TYPE_Created});
             if (cursor.moveToNext()) {
                 structuresCount = cursor.getInt(0);
             }

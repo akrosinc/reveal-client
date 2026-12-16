@@ -1,8 +1,6 @@
 package org.smartregister.sync.helper;
 
 import static org.smartregister.AllConstants.COUNT;
-import static org.smartregister.AllConstants.JURISDICTION_IDS;
-import static org.smartregister.AllConstants.OPERATIONAL_AREAS;
 import static org.smartregister.AllConstants.PerformanceMonitoring.ACTION;
 import static org.smartregister.AllConstants.PerformanceMonitoring.FETCH;
 import static org.smartregister.AllConstants.PerformanceMonitoring.LOCATION_SYNC;
@@ -11,7 +9,7 @@ import static org.smartregister.AllConstants.PerformanceMonitoring.STRUCTURE;
 import static org.smartregister.AllConstants.RETURN_COUNT;
 import static org.smartregister.AllConstants.TYPE;
 import static org.smartregister.reveal.api.RevealService.CREATE_STRUCTURE_URL;
-import static org.smartregister.reveal.api.RevealService.LOCATION_STRUCTURE_URL;
+import static org.smartregister.reveal.api.RevealService.LOCATION_ASSIGNED_SYNC_URL;
 import static org.smartregister.util.PerformanceMonitoringUtils.addAttribute;
 import static org.smartregister.util.PerformanceMonitoringUtils.clearTraceAttributes;
 import static org.smartregister.util.PerformanceMonitoringUtils.initTrace;
@@ -54,13 +52,10 @@ import org.smartregister.util.Utils;
 import timber.log.Timber;
 
 public class LocationServiceHelper extends BaseHelper {
-    public static final String STRUCTURES_LAST_SYNC_DATE = "STRUCTURES_LAST_SYNC_DATE";
+    /** Server version cursor for the single assignment driven location pull (every level). */
     public static final String LOCATION_LAST_SYNC_DATE = "LOCATION_LAST_SYNC_DATE";
     private static final String LOCATIONS_NOT_PROCESSED = "Locations with Ids not processed: ";
-    private static final String LOCATION_IDS = "location_ids";
     private static final String IS_JURISDICTION = "is_jurisdiction";
-    private static final String LOCATION_NAMES = "location_names";
-    private static final String PARENT_ID = "parent_id";
 
     public static Gson locationGson = new GsonBuilder().setDateFormat("yyyy-MM-dd'T'HHmm")
             .registerTypeAdapter(LocationProperty.class, new PropertiesConverter()).create();
@@ -90,24 +85,26 @@ public class LocationServiceHelper extends BaseHelper {
         return instance;
     }
 
-    protected List<Location> syncLocationsStructures(boolean isJurisdiction) {
+    /**
+     * Pulls every location the user's teams are assigned to, at every level (selected locations,
+     * their descendants including structures, and their ancestors), from the assignment driven
+     * endpoint. Everything is stored in the single location table. Batches are fetched until the
+     * server returns nothing newer than the saved server version.
+     */
+    protected List<Location> syncAssignedLocations() {
         syncProgress = new SyncProgress();
-        if (isJurisdiction) {
-            syncProgress.setSyncEntity(SyncEntity.LOCATIONS);
-        } else {
-            syncProgress.setSyncEntity(SyncEntity.STRUCTURES);
-        }
+        syncProgress.setSyncEntity(SyncEntity.LOCATIONS);
         syncProgress.setTotalRecords(totalRecords);
 
-        List<Location> locationStructures = batchSyncLocationsStructures(isJurisdiction, new ArrayList<>(), true);
-        syncProgress.setPercentageSynced(Utils.calculatePercentage(totalRecords, locationStructures.size()));
+        List<Location> locations = batchSyncAssignedLocations(new ArrayList<>(), true);
+        syncProgress.setPercentageSynced(Utils.calculatePercentage(totalRecords, locations.size()));
         sendSyncProgressBroadcast(syncProgress, context);
-        return locationStructures;
+        return locations;
     }
 
-    private List<Location> batchSyncLocationsStructures(boolean isJurisdiction, List<Location> batchLocationStructures, boolean returnCount) {
+    private List<Location> batchSyncAssignedLocations(List<Location> syncedLocations, boolean returnCount) {
         long serverVersion = 0;
-        String currentServerVersion = allSharedPreferences.getPreference(isJurisdiction ? LOCATION_LAST_SYNC_DATE : STRUCTURES_LAST_SYNC_DATE);
+        String currentServerVersion = allSharedPreferences.getPreference(LOCATION_LAST_SYNC_DATE);
         try {
             serverVersion = (StringUtils.isEmpty(currentServerVersion) ? 0 : Long.parseLong(currentServerVersion));
         } catch (NumberFormatException e) {
@@ -115,85 +112,59 @@ public class LocationServiceHelper extends BaseHelper {
         }
         if (serverVersion > 0) serverVersion += 1;
         try {
-            List<String> parentIds = locationRepository.getAllLocationIds();
-
-            if (isJurisdiction) {
-                startLocationTrace(FETCH, AllConstants.PerformanceMonitoring.LOCATION, 0);
-            } else {
-                startLocationTrace(FETCH, STRUCTURE, 0);
-            }
-            startTrace(locationSyncTrace);
-            String featureResponse = fetchLocationsOrStructures(isJurisdiction, serverVersion, TextUtils.join(",", parentIds), returnCount);
+            startLocationTrace(FETCH, AllConstants.PerformanceMonitoring.LOCATION, 0);
+            String featureResponse = fetchAssignedLocations(serverVersion, returnCount);
             List<Location> locations = locationGson.fromJson(featureResponse, new TypeToken<List<Location>>() {
             }.getType());
 
             addAttribute(locationSyncTrace, COUNT, String.valueOf(locations.size()));
             stopTrace(locationSyncTrace);
+            Timber.tag("LocationSync").d("assigned locations batch: serverVersion>=%d received=%d",
+                    serverVersion, locations.size());
 
             for (Location location : locations) {
                 try {
                     location.setSyncStatus(BaseRepository.TYPE_Synced);
-                    if (isJurisdiction)
-                        locationRepository.addOrUpdate(location);
-                    else {
-                        structureRepository.addOrUpdate(location);
-                    }
+                    // StructureRepository writes the location table and also keeps the
+                    // latitude/longitude and P2P row order up to date.
+                    structureRepository.addOrUpdate(location);
                     location.setGeometry(null);
                 } catch (Exception e) {
                     Timber.tag("Reveal Exception").w(e, "EXCEPTION %s", e.toString());
                 }
             }
             if (!Utils.isEmptyCollection(locations)) {
-                String maxServerVersion = getMaxServerVersion(locations);
-                String updateKey = isJurisdiction ? LOCATION_LAST_SYNC_DATE : STRUCTURES_LAST_SYNC_DATE;
-                allSharedPreferences.savePreference(updateKey, maxServerVersion);
+                allSharedPreferences.savePreference(LOCATION_LAST_SYNC_DATE, getMaxServerVersion(locations));
                 // retry fetch since there were items synced from the server
-                locations.addAll(batchLocationStructures);
+                locations.addAll(syncedLocations);
                 syncProgress.setPercentageSynced(Utils.calculatePercentage(totalRecords, locations.size()));
                 sendSyncProgressBroadcast(syncProgress, context);
-                return batchSyncLocationsStructures(isJurisdiction, locations, false);
-
+                return batchSyncAssignedLocations(locations, false);
             }
         } catch (Exception e) {
             Timber.tag("Reveal Exception").w(e, "EXCEPTION %s", e.toString());
         }
-        return batchLocationStructures;
+        return syncedLocations;
     }
 
-
-    private String fetchLocationsOrStructures(boolean isJurisdiction, Long serverVersion, String locationFilterValue, boolean returnCount) throws Exception {
-
+    private String fetchAssignedLocations(long serverVersion, boolean returnCount) throws Exception {
         HTTPAgent httpAgent = getHttpAgent();
         if (httpAgent == null) {
-            throw new IllegalArgumentException(LOCATION_STRUCTURE_URL + " http agent is null");
+            throw new IllegalArgumentException(LOCATION_ASSIGNED_SYNC_URL + " http agent is null");
         }
 
-        String baseUrl = getFormattedBaseUrl();
-
-        Response<String> resp;
-
+        // Scope (teams, plans, hierarchy) is resolved on the server from the logged-in user.
         JSONObject request = new JSONObject();
-        request.put(IS_JURISDICTION, isJurisdiction);
         request.put(RETURN_COUNT, returnCount);
-        if (isJurisdiction) {
-            String preferenceLocationNames = allSharedPreferences.getPreference(OPERATIONAL_AREAS);
-            request.put(LOCATION_NAMES, new JSONArray(Arrays.asList(preferenceLocationNames.split(","))));
-
-            String preferenceLocationIds = allSharedPreferences.getPreference(JURISDICTION_IDS);
-            if (StringUtils.isNotBlank(preferenceLocationIds)) {
-                request.put(LOCATION_IDS, new JSONArray(Arrays.asList(preferenceLocationIds.split(","))));
-            }
-        } else {
-            request.put(PARENT_ID, new JSONArray(Arrays.asList(locationFilterValue.split(","))));
-        }
         request.put(AllConstants.SERVER_VERSION, serverVersion);
 
-        resp = httpAgent.post(MessageFormat.format("{0}{1}", baseUrl, LOCATION_STRUCTURE_URL),
+        Response<String> resp = httpAgent.post(
+                MessageFormat.format("{0}{1}", getFormattedBaseUrl(), LOCATION_ASSIGNED_SYNC_URL),
                 request.toString());
 
         if (resp.isFailure()) {
-            FirebaseLogger.logApiFailures(request.toString(),resp);
-            throw new NoHttpResponseException(LOCATION_STRUCTURE_URL + " not returned data");
+            FirebaseLogger.logApiFailures(request.toString(), resp);
+            throw new NoHttpResponseException(LOCATION_ASSIGNED_SYNC_URL + " not returned data");
         }
 
         if (returnCount) {
@@ -215,8 +186,7 @@ public class LocationServiceHelper extends BaseHelper {
     }
 
     public List<Location> fetchLocationsStructures() {
-        syncLocationsStructures(true);
-        List<Location> locations = syncLocationsStructures(false);
+        List<Location> locations = syncAssignedLocations();
         syncCreatedStructureToServer();
         syncUpdatedLocationsToServer();
         return locations;
