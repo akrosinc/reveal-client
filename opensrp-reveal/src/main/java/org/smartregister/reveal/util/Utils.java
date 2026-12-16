@@ -99,6 +99,12 @@ public class Utils {
 
   public static final String STRUCTURE = "structure";
 
+  /** Geographic level of an instance site (drawn as a polygon, holds the site's tasks). */
+  public static final String SITE = "site";
+
+  /** Geographic level of a site point (child of a site; drawn as a symbol by its site type, no tasks). */
+  public static final String SITE_POINT = "sitepoint";
+
   static {
     ALLOWED_LEVELS = new ArrayList<>();
     ALLOWED_LEVELS.add(DEFAULT_LOCATION_LEVEL);

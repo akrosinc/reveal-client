@@ -22,7 +22,9 @@ import com.mapbox.mapboxsdk.maps.MapView;
 import com.mapbox.mapboxsdk.maps.MapboxMap;
 import com.mapbox.mapboxsdk.maps.Style;
 import com.mapbox.mapboxsdk.style.expressions.Expression;
+import com.mapbox.mapboxsdk.style.layers.CircleLayer;
 import com.mapbox.mapboxsdk.style.layers.FillLayer;
+import com.mapbox.mapboxsdk.style.layers.Layer;
 import com.mapbox.mapboxsdk.style.layers.LineLayer;
 import com.mapbox.mapboxsdk.style.layers.Property;
 import com.mapbox.mapboxsdk.style.layers.RasterLayer;
@@ -45,8 +47,14 @@ import java.util.Map;
 
 import timber.log.Timber;
 
+import static com.mapbox.mapboxsdk.style.expressions.Expression.all;
 import static com.mapbox.mapboxsdk.style.expressions.Expression.eq;
+import static com.mapbox.mapboxsdk.style.expressions.Expression.exponential;
+import static com.mapbox.mapboxsdk.style.expressions.Expression.geometryType;
 import static com.mapbox.mapboxsdk.style.expressions.Expression.get;
+import static com.mapbox.mapboxsdk.style.expressions.Expression.match;
+import static com.mapbox.mapboxsdk.style.expressions.Expression.not;
+import static com.mapbox.mapboxsdk.style.expressions.Expression.stop;
 import static com.mapbox.mapboxsdk.style.expressions.Expression.interpolate;
 import static com.mapbox.mapboxsdk.style.expressions.Expression.linear;
 import static com.mapbox.mapboxsdk.style.expressions.Expression.literal;
@@ -91,6 +99,23 @@ public class RevealMapHelper {
     public static final String INDEX_CASE_LINE_LAYER = "index-case-line-layer";
 
     public static final String POTENTIAL_AREA_OF_TRANSMISSION_LAYER = "potential-area-of-transmission-layer";
+
+    public static final String SITE_POINT_LAYER = "site-point-symbol-layer";
+
+    private static final String SITE_POINT_ICON_OUTREACH = "site-point-outreach-icon";
+
+    private static final String SITE_POINT_ICON_STATIC = "site-point-static-icon";
+
+    private static final String SITE_POINT_ICON_H2R = "site-point-h2r-icon";
+
+    private static final String SITE_POINT_ICON_MOBILE = "site-point-mobile-icon";
+
+    private static final String SITE_POINT_ICON_SCHOOL = "site-point-school-icon";
+
+    /** Feature properties written from {@link org.smartregister.domain.LocationProperty}. */
+    private static final String GEOGRAPHIC_LEVEL_PROPERTY = "geographicLevel";
+
+    private static final String LOCATION_SUBTYPE_PROPERTY = "locationSubtype";
 
     public static final String OUT_OF_BOUNDARY_LAYER = "out-of-boundary-layer";
 
@@ -148,6 +173,65 @@ public class RevealMapHelper {
                 iconAllowOverlap(true));
         symbolLayer.setFilter(eq(get(TYPE), StructureType.POTENTIAL_AREA_OF_TRANSMISSION));
         mMapboxMapStyle.addLayer(symbolLayer);
+
+        addSitePointLayer(mMapboxMapStyle, context);
+    }
+
+    /**
+     * Site points (level {@code sitepoint}) are drawn as symbols chosen by their site type
+     * ({@code locationSubtype}), using icons bundled in the app. They carry no tasks and are
+     * kept out of the task circle layer, so a tap falls through to the site polygon (the tap
+     * query uses the polygon and circle layers only).
+     */
+    private static void addSitePointLayer(@NonNull Style style, Context context) {
+        addIcon(style, context, SITE_POINT_ICON_OUTREACH, R.drawable.ic_icon_location);
+        addIcon(style, context, SITE_POINT_ICON_STATIC, R.drawable.ic_outline_home);
+        addIcon(style, context, SITE_POINT_ICON_H2R, R.drawable.ic_hut_residence);
+        addIcon(style, context, SITE_POINT_ICON_MOBILE, R.drawable.ic_needle);
+        addIcon(style, context, SITE_POINT_ICON_SCHOOL, R.drawable.ic_icon_open_book);
+
+        Expression isSitePoint = eq(get(GEOGRAPHIC_LEVEL_PROPERTY), literal(Utils.SITE_POINT));
+
+        // The style's task circle layer matches every Point; leave site points to the symbol layer.
+        Layer pointsLayer = style.getLayer(context.getString(R.string.reveal_layer_points));
+        if (pointsLayer instanceof CircleLayer) {
+            ((CircleLayer) pointsLayer).setFilter(all(
+                    eq(geometryType(), literal("Point")), not(isSitePoint)));
+        }
+
+        if (style.getLayer(SITE_POINT_LAYER) != null) {
+            return;
+        }
+        Expression sitePointIcon = match(get(LOCATION_SUBTYPE_PROPERTY), literal(SITE_POINT_ICON_OUTREACH),
+                stop("OUTREACH", SITE_POINT_ICON_OUTREACH),
+                stop("STATIC", SITE_POINT_ICON_STATIC),
+                stop("H2R", SITE_POINT_ICON_H2R),
+                stop("MOBILE", SITE_POINT_ICON_MOBILE),
+                stop("SCHOOL", SITE_POINT_ICON_SCHOOL),
+                stop("HPV", SITE_POINT_ICON_SCHOOL));
+        // Base-2 exponential: the size doubles per zoom level, like the map itself, so the icon keeps
+        // roughly the same ground size as the site polygon (1.0 at zoom 17). Clamped below zoom 13
+        // and above zoom 19.
+        Expression sitePointIconSize = interpolate(exponential(2f), zoom(),
+                literal(13f), literal(0.0625f),
+                literal(19f), literal(4f));
+        SymbolLayer sitePointLayer = new SymbolLayer(SITE_POINT_LAYER, context.getString(R.string.reveal_datasource_name));
+        sitePointLayer.setProperties(
+                iconImage(sitePointIcon),
+                iconSize(sitePointIconSize),
+                iconAllowOverlap(true),
+                iconIgnorePlacement(true));
+        sitePointLayer.setFilter(isSitePoint);
+        style.addLayer(sitePointLayer);
+    }
+
+    private static void addIcon(@NonNull Style style, Context context, String name, int drawable) {
+        Bitmap icon = BitmapFactory.decodeResource(context.getResources(), drawable);
+        if (icon != null) {
+            style.addImage(name, icon);
+        } else {
+            Timber.w("Site point icon %s could not be decoded", name);
+        }
     }
 
     public void addIndexCaseLayers(MapboxMap mapboxMap, Context context, FeatureCollection featureCollection) {

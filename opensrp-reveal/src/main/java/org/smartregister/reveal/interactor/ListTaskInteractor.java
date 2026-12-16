@@ -617,6 +617,29 @@ public class ListTaskInteractor extends BaseInteractor {
                                             tasks.get(taskLocationId) == null ? 0 : tasks.get(taskLocationId).size());
                                 }
                             }
+
+                            // Site points sit one level below their site, so they are not children
+                            // of the operational area. Add the points of every site drawn here; they
+                            // carry no tasks (the task stays on the site) and are drawn as symbols
+                            // by site type (RevealMapHelper), not by the fill/circle layers.
+                            List<Location> sitePoints = new ArrayList<>();
+                            for (Location location : structures) {
+                                if (location.getProperties() == null
+                                        || !Utils.SITE.equalsIgnoreCase(location.getProperties().getGeographicLevel())) {
+                                    continue;
+                                }
+                                for (Location child : revealApplication.getLocationRepository()
+                                        .getLocationsByParentId(location.getId())) {
+                                    if (child.getProperties() != null && child.getGeometry() != null
+                                            && Utils.SITE_POINT.equalsIgnoreCase(child.getProperties().getGeographicLevel())
+                                            && renderedIds.add(child.getId())) {
+                                        sitePoints.add(child);
+                                    }
+                                }
+                            }
+                            structures.addAll(sitePoints);
+                            Timber.tag("TaskRender").d("fetchLocationsWithParents oa=%s sitePoints=%d",
+                                    operationalAreaLocation.getId(), sitePoints.size());
                         }
                         Timber.tag("WriteValue").i("fetchLocationsWithParents operationalAreaLocation structures size %s", tasks.size());
                         Timber.tag("WriteValue").i("fetchLocationsWithParents operationalAreaLocation structures size %s", structures.size());

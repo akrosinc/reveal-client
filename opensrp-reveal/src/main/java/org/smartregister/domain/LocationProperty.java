@@ -35,6 +35,9 @@ public class LocationProperty implements Serializable {
 
     private String structureNumber;
 
+    /** Site type of instance sites and site points (OUTREACH, STATIC, H2R, MOBILE, SCHOOL, HPV); null otherwise. */
+    private String locationSubtype;
+
     private Date effectiveStartDate;
 
     private Date effectiveEndDate;
@@ -55,6 +58,14 @@ public class LocationProperty implements Serializable {
 
     public void setStructureNumber(final String structureNumber) {
         this.structureNumber = structureNumber;
+    }
+
+    public String getLocationSubtype() {
+        return locationSubtype;
+    }
+
+    public void setLocationSubtype(String locationSubtype) {
+        this.locationSubtype = locationSubtype;
     }
 
     public void setUid(String uid) {
