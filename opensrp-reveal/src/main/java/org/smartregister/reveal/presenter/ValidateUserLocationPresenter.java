@@ -68,6 +68,9 @@ public class ValidateUserLocationPresenter implements UserLocationContract.UserL
         }
         boolean validationEnabled = callback.isLocationValidationEnabled();
         boolean passwordRequired = validationEnabled && offset > callback.getLocationBufferInMetres();
+        Timber.tag("SiteCheck").d("distance=%.1f m buffer=%s enabled=%s targetPoints=%d passwordRequired=%s",
+                offset, callback.getLocationBufferInMetres(), validationEnabled,
+                targetPoints == null ? 0 : targetPoints.size(), passwordRequired);
         appExecutors.diskIO().execute(() -> logAdminPassRequiredEvent(location, passwordRequired));
         if (passwordRequired) {
             callback.requestUserPassword();

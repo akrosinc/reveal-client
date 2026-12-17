@@ -223,6 +223,14 @@ public class ListTaskPresenter implements ListTaskContract.Presenter, PasswordRe
      */
     private List<LatLng> siteCheckPoints;
 
+    /** Tasks of the tapped location waiting for the location check before the task list opens. */
+    private List<Task> pendingTaskList;
+
+    private String pendingTaskListLocationName;
+
+    /** Feature whose location check passed when its task list was shown; skips a second check. */
+    private String locationCheckedFeatureId;
+
     private ValidateUserLocationPresenter locationPresenter;
 
     private CardDetails cardDetails;
@@ -458,6 +466,7 @@ public class ListTaskPresenter implements ListTaskContract.Presenter, PasswordRe
 
     private void onFeatureSelected(Feature feature, boolean isLongclick) {
         Timber.tag("TestFrag").i("ListTaskPresenter onFeatureSelected feature clicked feature=%s",feature.id());
+        resetLocationCheckState();
         this.selectedFeature = feature;
         this.changeInterventionStatus = false;
         markStructureIneligibleSelected = false;
@@ -548,6 +557,7 @@ public class ListTaskPresenter implements ListTaskContract.Presenter, PasswordRe
      * the feature only carries the count, not the individual tasks.
      */
     private void onUpperLevelFeatureSelected(Feature feature) {
+        resetLocationCheckState();
         this.selectedFeature = feature;
         this.changeInterventionStatus = false;
         markStructureIneligibleSelected = false;
@@ -575,8 +585,36 @@ public class ListTaskPresenter implements ListTaskContract.Presenter, PasswordRe
                     && feature.hasProperty(org.smartregister.reveal.util.Constants.Map.NAME_PROPERTY)
                     ? feature.getStringProperty(org.smartregister.reveal.util.Constants.Map.NAME_PROPERTY)
                     : null;
-            listTaskView.displayTaskSelectionDialog(tasks, locationName);
+            // The task list is guarded by the same location check as opening a task (site settings
+            // for a site with points, structure settings otherwise). onLocationValidated shows the
+            // list once the check passes or the password is entered; the task picked from the list
+            // then opens without a second check (locationCheckedFeatureId).
+            pendingTaskList = new ArrayList<>(tasks);
+            pendingTaskListLocationName = locationName;
+            checkUserLocationThenOpen();
         }
+    }
+
+    /** Shows the task list held back by the location check; true when it did. */
+    private boolean showPendingTaskList() {
+        if (pendingTaskList == null) {
+            return false;
+        }
+        List<Task> tasks = pendingTaskList;
+        String locationName = pendingTaskListLocationName;
+        pendingTaskList = null;
+        pendingTaskListLocationName = null;
+        locationCheckedFeatureId = selectedFeature == null ? null : selectedFeature.id();
+        Timber.tag("SiteCheck").d("task list allowed feature=%s tasks=%d", locationCheckedFeatureId, tasks.size());
+        listTaskView.displayTaskSelectionDialog(tasks, locationName);
+        return true;
+    }
+
+    /** Forgets a pending task list and an earlier pass of the location check (new tap). */
+    private void resetLocationCheckState() {
+        pendingTaskList = null;
+        pendingTaskListLocationName = null;
+        locationCheckedFeatureId = null;
     }
 
     @Override
@@ -606,6 +644,13 @@ public class ListTaskPresenter implements ListTaskContract.Presenter, PasswordRe
                 task.getIdentifier(), task.getCode(), task.getBusinessStatus(), formForTask, formTemplate,
                 formJson != null);
 
+        // The location was already checked before the task list was shown (same feature).
+        if (selectedFeature != null && selectedFeature.id() != null
+                && selectedFeature.id().equals(locationCheckedFeatureId)) {
+            locationCheckedFeatureId = null;
+            onLocationValidated();
+            return;
+        }
         checkUserLocationThenOpen();
     }
 
@@ -913,8 +958,14 @@ public class ListTaskPresenter implements ListTaskContract.Presenter, PasswordRe
   @Override
   public void validateUserLocation() {
         Location location = listTaskView.getUserCurrentLocation();
+        Timber.tag("SiteCheck").d("validateUserLocation hasFix=%s sitePoints=%d buffer=%s",
+                location != null, siteCheckPoints == null ? 0 : siteCheckPoints.size(), getLocationBufferInMetres());
         if (location == null) {
+            // No fix yet (location component off): turn it on and wait for a fix; on timeout
+            // onGetUserLocationFailed asks for the password. requestUserLocation alone never
+            // came back here when the permission was already granted.
             locationPresenter.requestUserLocation();
+            locationPresenter.waitForUserLocation();
         } else {
             locationPresenter.onGetUserLocation(location);
         }
@@ -1296,6 +1347,11 @@ public class ListTaskPresenter implements ListTaskContract.Presenter, PasswordRe
 
     @Override
     public void onLocationValidated() {
+        // Check passed (or password entered) for a task list: show the list; the form opens
+        // when a task is picked.
+        if (showPendingTaskList()) {
+            return;
+        }
 
       Timber.tag("TestFrag").i("cardDetails %s changeInterventionStatus %s",cardDetails,changeInterventionStatus);
         if (markStructureIneligibleConfirmed) {
@@ -1310,6 +1366,9 @@ public class ListTaskPresenter implements ListTaskContract.Presenter, PasswordRe
         } else if (formJson != null || formTemplate !=null || formForTask != null) {
             // Template-based tasks always open the template regardless of cardDetails
 
+          Timber.tag("SiteCheck").d("opening form feature=%s sitePoints=%d formJson=%s",
+                  selectedFeature == null ? null : selectedFeature.id(),
+                  siteCheckPoints == null ? 0 : siteCheckPoints.size(), formJson != null);
           if (formJson!=null){
             listTaskView.openFormByJson(formJson);
           } else if (formTemplate!=null) {
@@ -1350,8 +1409,10 @@ public class ListTaskPresenter implements ListTaskContract.Presenter, PasswordRe
         RevealApplication.getInstance().getAppExecutors().diskIO().execute(() -> logStructureInteractionEvent(selectedFeature));
         Location location = listTaskView.getUserCurrentLocation();
         if (location == null) {
+            // Only switch GPS on for the next check. waitForUserLocation here re-ran the location
+            // check after the form was already open: it either called onLocationValidated again
+            // (form opened twice) or showed the password dialog behind the form.
             locationPresenter.requestUserLocation();
-            locationPresenter.waitForUserLocation();
         } else {
             if (!validateFarStructures())
                 RevealApplication.getInstance().getAppExecutors().diskIO().execute(() -> logAdminPassRequiredEvent(location, false));
