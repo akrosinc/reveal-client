@@ -1018,9 +1018,11 @@ public void positionMyLocationAndLayerSwitcher() {
 
         // 5. Update GeoJSON Source
         try {
-            geoJsonSource.setGeoJson(featureCollection);
+            // Point-type sites (MOBILE, SCHOOL, HPV) are drawn as a small circle, not their large polygon.
+            FeatureCollection displayCollection = RevealMapHelper.withPointSitesAsCircles(featureCollection);
+            geoJsonSource.setGeoJson(displayCollection);
             // Dashed buffer circles around the site points shown (display only).
-            RevealMapHelper.updateSitePointBuffers(currentStyle, featureCollection);
+            RevealMapHelper.updateSitePointBuffers(currentStyle, displayCollection);
         } catch (RuntimeException e) {
             // Defends against a race where the native peer is invalidated between
             // the checks above and this call (style swap / teardown on another frame).

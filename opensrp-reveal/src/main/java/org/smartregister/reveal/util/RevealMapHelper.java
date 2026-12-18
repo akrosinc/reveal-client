@@ -124,6 +124,9 @@ public class RevealMapHelper {
 
     private static final String LOCATION_SUBTYPE_PROPERTY = "locationSubtype";
 
+    /** Radius of the circle that stands in for the polygon of a point-type site (MOBILE, SCHOOL, HPV). */
+    private static final double POINT_SITE_RADIUS_METRES = 25;
+
     public static final String OUT_OF_BOUNDARY_LAYER = "out-of-boundary-layer";
 
     public static final String OUT_OF_BOUNDARY_SOURCE = "out-of-boundary-source";
@@ -217,11 +220,11 @@ public class RevealMapHelper {
                 stop("SCHOOL", SITE_POINT_ICON_SCHOOL),
                 stop("HPV", SITE_POINT_ICON_SCHOOL));
         // Base-2 exponential: the size doubles per zoom level, like the map itself, so the icon keeps
-        // roughly the same ground size as the site polygon (1.0 at zoom 17). Clamped below zoom 13
+        // roughly the same ground size as the site polygon (1.25 at zoom 17). Clamped below zoom 13
         // and above zoom 19.
         Expression sitePointIconSize = interpolate(exponential(2f), zoom(),
-                literal(13f), literal(0.0625f),
-                literal(19f), literal(4f));
+                literal(13f), literal(0.078125f),
+                literal(19f), literal(5f));
         SymbolLayer sitePointLayer = new SymbolLayer(SITE_POINT_LAYER, context.getString(R.string.reveal_datasource_name));
         sitePointLayer.setProperties(
                 iconImage(sitePointIcon),
@@ -272,6 +275,83 @@ public class RevealMapHelper {
                 style.addLayer(bufferLayer);
             }
         }
+    }
+
+    /**
+     * Sites of a point type (MOBILE, SCHOOL, HPV) are stored with a large buffer polygon. For the map
+     * the polygon is replaced by a small circle (POINT_SITE_RADIUS_METRES) centred on the site's
+     * first site point, or on the polygon's bounding box centre when it has none. Properties and id
+     * are kept, so taps and tasks are unchanged. Other features are returned as they are.
+     */
+    public static FeatureCollection withPointSitesAsCircles(@NonNull FeatureCollection features) {
+        List<Feature> source = features.features();
+        if (source == null || source.isEmpty()) {
+            return features;
+        }
+        Map<String, Point> firstPointBySite = new HashMap<>();
+        for (Feature feature : source) {
+            if (feature.geometry() instanceof Point && Utils.SITE_POINT.equalsIgnoreCase(stringProperty(feature, GEOGRAPHIC_LEVEL_PROPERTY))) {
+                String parentId = stringProperty(feature, "parentId");
+                if (parentId != null && !firstPointBySite.containsKey(parentId)) {
+                    firstPointBySite.put(parentId, (Point) feature.geometry());
+                }
+            }
+        }
+        List<Feature> result = new ArrayList<>(source.size());
+        boolean changed = false;
+        for (Feature feature : source) {
+            if (isPointTypeSite(feature)) {
+                Point center = feature.id() != null ? firstPointBySite.get(feature.id()) : null;
+                if (center == null) {
+                    center = polygonCenter(feature.geometry());
+                }
+                if (center != null) {
+                    result.add(Feature.fromGeometry(
+                            TurfTransformation.circle(center, POINT_SITE_RADIUS_METRES, TurfConstants.UNIT_METERS),
+                            feature.properties(), feature.id()));
+                    changed = true;
+                    continue;
+                }
+            }
+            result.add(feature);
+        }
+        return changed ? FeatureCollection.fromFeatures(result) : features;
+    }
+
+    private static boolean isPointTypeSite(Feature feature) {
+        if (!(feature.geometry() instanceof Polygon) && !(feature.geometry() instanceof MultiPolygon)) {
+            return false;
+        }
+        if (!Utils.SITE.equalsIgnoreCase(stringProperty(feature, GEOGRAPHIC_LEVEL_PROPERTY))) {
+            return false;
+        }
+        String subtype = stringProperty(feature, LOCATION_SUBTYPE_PROPERTY);
+        return "MOBILE".equalsIgnoreCase(subtype) || "SCHOOL".equalsIgnoreCase(subtype) || "HPV".equalsIgnoreCase(subtype);
+    }
+
+    private static String stringProperty(Feature feature, String name) {
+        return feature.hasNonNullValueForProperty(name) ? feature.getStringProperty(name) : null;
+    }
+
+    /** Centre of the bounding box of the first ring of a polygon (or of the first polygon of a multipolygon). */
+    private static Point polygonCenter(Geometry geometry) {
+        List<Point> ring = null;
+        if (geometry instanceof Polygon) {
+            ring = ((Polygon) geometry).coordinates().get(0);
+        } else if (geometry instanceof MultiPolygon && !((MultiPolygon) geometry).polygons().isEmpty()) {
+            ring = ((MultiPolygon) geometry).polygons().get(0).coordinates().get(0);
+        }
+        if (ring == null || ring.isEmpty()) {
+            return null;
+        }
+        double minLng = Double.MAX_VALUE, maxLng = -Double.MAX_VALUE, minLat = Double.MAX_VALUE, maxLat = -Double.MAX_VALUE;
+        for (Point p : ring) {
+            minLng = Math.min(minLng, p.longitude());
+            maxLng = Math.max(maxLng, p.longitude());
+            minLat = Math.min(minLat, p.latitude());
+            maxLat = Math.max(maxLat, p.latitude());
+        }
+        return Point.fromLngLat((minLng + maxLng) / 2, (minLat + maxLat) / 2);
     }
 
     private static void addIcon(@NonNull Style style, Context context, String name, int drawable) {
