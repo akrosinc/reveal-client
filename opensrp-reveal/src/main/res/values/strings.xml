@@ -78,7 +78,7 @@
     <string name="no_tasks_for_location">No tasks for this location</string>
     <string name="task_limit_counter_format">Remaining: %1$d</string>
     <string name="current_tasks_section_title">Current tasks</string>
-    <string name="task_actions_section_title">Actions</string>
+    <string name="task_actions_section_title">Activities</string>
     <string name="new_task_section_title">New task</string>
     <string name="action_task_count_format">%1$d task(s)</string>
     <string name="select_action_tasks_title">%1$s</string>

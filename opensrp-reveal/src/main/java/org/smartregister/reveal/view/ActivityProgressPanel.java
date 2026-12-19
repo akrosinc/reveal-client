@@ -191,7 +191,9 @@ public class ActivityProgressPanel {
         selectableLevels = selectable;
         counts = loadedCounts;
 
-        if (levels.isEmpty()) {
+        // Hidden only when there is no level to choose. Levels without progress rows (no tasks yet, e.g. a user who
+        // creates S4 tasks on the device) still come from the plan hierarchy and the drawn map features.
+        if (selectableLevels.isEmpty()) {
             panel.setVisibility(View.GONE);
             if (focusedLevel != null) {
                 focusedLevel = null;
