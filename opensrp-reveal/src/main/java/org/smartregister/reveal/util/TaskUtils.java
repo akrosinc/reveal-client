@@ -116,6 +116,37 @@ public class TaskUtils {
         return task;
     }
 
+    /**
+     * Creates a task for a plan action at a location, chosen by the user in the task selection panel
+     * (permission CREATE_TASK). The task has no limit, so its first capture completes it. The server
+     * re-checks the permission and the assignment when the task is pushed.
+     */
+    public Task generateOnDemandTask(Action action, String locationId) {
+        Task task = new Task();
+        DateTime now = new DateTime();
+        task.setIdentifier(UUID.randomUUID().toString());
+        task.setPlanIdentifier(prefsUtil.getCurrentPlanId());
+        task.setGroupIdentifier(prefsUtil.getCurrentOperationalAreaId());
+        task.setStatus(READY);
+        task.setBusinessStatus(BusinessStatus.NOT_VISITED);
+        task.setPriority(Task.TaskPriority.ROUTINE);
+        task.setCode(action.getCode() != null ? action.getCode() : action.getTitle());
+        task.setDescription(action.getDescription() != null ? action.getDescription() : action.getTitle());
+        task.setFocus(action.getIdentifier());
+        task.setForEntity(locationId);
+        task.setStructureId(locationId);
+        Period period = new Period();
+        period.setStart(now);
+        task.setExecutionPeriod(period);
+        task.setAuthoredOn(now);
+        task.setLastModified(now);
+        task.setOwner(sharedPreferences.fetchRegisteredANM());
+        task.setSyncStatus(BaseRepository.TYPE_Created);
+        taskRepository.add(task);
+        revealApplication.setSynced(false);
+        return task;
+    }
+
     public Task generateTaskWithGroupName(Context context, String entityId, String structureId, String businessStatus, String intervention, @StringRes int description, String groupName) {
         Task task = new Task();
         DateTime now = new DateTime();

@@ -16,6 +16,7 @@ import com.google.gson.reflect.TypeToken;
 
 import org.joda.time.DateTime;
 import org.json.JSONObject;
+import org.smartregister.domain.Action;
 import org.smartregister.domain.PlanDefinition;
 import org.smartregister.domain.Task;
 import org.smartregister.reveal.R;
@@ -25,6 +26,7 @@ import org.smartregister.reveal.adapter.TaskSelectionOverviewAdapter;
 import org.smartregister.reveal.application.RevealApplication;
 import org.smartregister.reveal.model.TaskActionGroup;
 import org.smartregister.reveal.template.FormRecyclerFormActivity;
+import org.smartregister.reveal.util.DeviceTaskCreation;
 import org.smartregister.reveal.util.PreferencesUtil;
 import org.smartregister.sync.helper.TaskServiceHelper;
 
@@ -66,8 +68,14 @@ public class TaskSelectionActivity extends AppCompatActivity {
 
     private static final String EXTRA_LOCATION_NAME = "org.smartregister.reveal.EXTRA_LOCATION_NAME";
 
+    private static final String EXTRA_LOCATION_ID = "org.smartregister.reveal.EXTRA_LOCATION_ID";
+
     public static final String EXTRA_SELECTED_TASK_IDENTIFIER =
             "org.smartregister.reveal.EXTRA_SELECTED_TASK_IDENTIFIER";
+
+    /** Result extra: the identifier of the plan action the user wants to create a task for. */
+    public static final String EXTRA_CREATE_ACTION_ID =
+            "org.smartregister.reveal.EXTRA_CREATE_ACTION_ID";
 
     private MaterialToolbar toolbar;
     private RecyclerView recyclerView;
@@ -78,6 +86,9 @@ public class TaskSelectionActivity extends AppCompatActivity {
     private TaskCapturesAdapter capturesAdapter;
 
     private List<TaskActionGroup> groups = new ArrayList<>();
+
+    /** Plan actions the user may create a task for at this location (permission CREATE_TASK). */
+    private List<Action> creatableActions = new ArrayList<>();
 
     /** The three levels of this screen. */
     private enum Level { OVERVIEW, ACTION_TASKS, TASK_VIEW }
@@ -99,10 +110,11 @@ public class TaskSelectionActivity extends AppCompatActivity {
      * the clicked location's display name, shown as the screen title.
      */
     public static Intent newIntent(@NonNull Context context, @NonNull String intentDataId,
-                                   @Nullable String locationName) {
+                                   @Nullable String locationName, @Nullable String locationId) {
         Intent intent = new Intent(context, TaskSelectionActivity.class);
         intent.putExtra(EXTRA_INTENT_DATA_ID, intentDataId);
         intent.putExtra(EXTRA_LOCATION_NAME, locationName);
+        intent.putExtra(EXTRA_LOCATION_ID, locationId);
         return intent;
     }
 
@@ -128,6 +140,14 @@ public class TaskSelectionActivity extends AppCompatActivity {
             @Override
             public void onActionClick(@NonNull TaskActionGroup group) {
                 showActionTasks(group);
+            }
+
+            @Override
+            public void onNewTaskClick(@NonNull Action action) {
+                Intent data = new Intent();
+                data.putExtra(EXTRA_CREATE_ACTION_ID, action.getIdentifier());
+                setResult(RESULT_OK, data);
+                finish();
             }
         });
         actionTasksAdapter = new TaskSelectionAdapter(this::onTaskChosen);
@@ -158,11 +178,14 @@ public class TaskSelectionActivity extends AppCompatActivity {
                     .getPlanDefinitionRepository()
                     .findPlanDefinitionById(PreferencesUtil.getInstance().getCurrentPlanId());
             List<TaskActionGroup> grouped = TaskActionGroup.group(tasks, planDefinition);
+            List<Action> creatable = DeviceTaskCreation.creatableActions(
+                    getIntent().getStringExtra(EXTRA_LOCATION_ID));
             RevealApplication.getInstance().getAppExecutors().mainThread().execute(() -> {
                 if (isFinishing() || isDestroyed()) {
                     return;
                 }
                 groups = grouped;
+                creatableActions = creatable;
                 bindOverview();
             });
         });
@@ -199,7 +222,7 @@ public class TaskSelectionActivity extends AppCompatActivity {
                 ? getString(R.string.select_task_title)
                 : locationName);
 
-        if (groups.isEmpty()) {
+        if (groups.isEmpty() && creatableActions.isEmpty()) {
             recyclerView.setVisibility(View.GONE);
             if (emptyStateView != null) emptyStateView.setVisibility(View.VISIBLE);
             return;
@@ -208,6 +231,7 @@ public class TaskSelectionActivity extends AppCompatActivity {
         recyclerView.setVisibility(View.VISIBLE);
         if (emptyStateView != null) emptyStateView.setVisibility(View.GONE);
 
+        overviewAdapter.setNewTaskActions(creatableActions, getString(R.string.new_task_section_title));
         overviewAdapter.setGroups(groups,
                 getString(R.string.current_tasks_section_title),
                 getString(R.string.completed_tasks_section_title),

@@ -220,6 +220,18 @@ public class ListTasksActivity extends BaseMapActivity implements ListTaskContra
             registerForActivityResult(new androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult(),
                     result -> {
                         if (result.getResultCode() == RESULT_OK && result.getData() != null) {
+                            String createActionId = result.getData().getStringExtra(
+                                    TaskSelectionActivity.EXTRA_CREATE_ACTION_ID);
+                            if (createActionId != null) {
+                                // "New task": a plain capture of a task that does not exist yet.
+                                pendingSaveMode = null;
+                                pendingEditFormSubmissionId = null;
+                                pendingTasksForSelection = null;
+                                if (listTaskPresenter != null) {
+                                    listTaskPresenter.onCreateTaskRequested(createActionId);
+                                }
+                                return;
+                            }
                             String taskIdentifier = result.getData().getStringExtra(
                                     TaskSelectionActivity.EXTRA_SELECTED_TASK_IDENTIFIER);
                             // "Capture details" / "Edit details" chosen on the task view; applied
@@ -1033,6 +1045,15 @@ public void positionMyLocationAndLayerSwitcher() {
         // Counts per geographic level follow every map refresh (also after a form save).
         if (activityProgressPanel != null) {
             activityProgressPanel.setMap(mMapboxMap);
+            Set<String> drawnLevels = new java.util.LinkedHashSet<>();
+            if (featureCollection.features() != null) {
+                for (Feature drawn : featureCollection.features()) {
+                    if (drawn.hasProperty(Properties.PROGRESS_GEOGRAPHIC_LEVEL)) {
+                        drawnLevels.add(drawn.getStringProperty(Properties.PROGRESS_GEOGRAPHIC_LEVEL));
+                    }
+                }
+            }
+            activityProgressPanel.setMapLevels(drawnLevels);
             activityProgressPanel.refresh();
         }
 
@@ -1639,8 +1660,8 @@ public void focusOnUserLocation(boolean focusOnUserLocation) {
     }
 
     @Override
-    public void displayTaskSelectionDialog(List<Task> tasks, String locationName) {
-        if (tasks == null || tasks.isEmpty()) {
+    public void displayTaskSelectionDialog(List<Task> tasks, String locationName, String locationId) {
+        if (tasks == null) {
             return;
         }
         // Keep a reference so the identifier returned by TaskSelectionActivity can be mapped back
@@ -1664,7 +1685,7 @@ public void focusOnUserLocation(boolean focusOnUserLocation) {
                     return;
                 }
                 taskSelectionLauncher.launch(
-                        TaskSelectionActivity.newIntent(this, intentDataId, locationName));
+                        TaskSelectionActivity.newIntent(this, intentDataId, locationName, locationId));
             });
         });
     }

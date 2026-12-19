@@ -83,6 +83,9 @@ public class ActivityProgressPanel {
     private List<String> selectableLevels = new ArrayList<>();
     private Map<String, Map<ActivityProgressState, Integer>> counts = new HashMap<>();
 
+    /** Levels of the features on the map (see {@link #setMapLevels}); read on the disk thread. */
+    private volatile java.util.Set<String> mapLevels = new java.util.LinkedHashSet<>();
+
     /** Opacity values as defined in the style, keyed by style URI, layer id and property name. */
     private final Map<String, Expression> originalOpacity = new HashMap<>();
 
@@ -131,6 +134,22 @@ public class ActivityProgressPanel {
         this.map = map;
     }
 
+    /**
+     * Levels of the features drawn on the map. They are added to the level dropdown even when they
+     * have no progress row (e.g. sites with no task). Site points are never selectable.
+     */
+    public void setMapLevels(@Nullable java.util.Collection<String> levels) {
+        java.util.LinkedHashSet<String> result = new java.util.LinkedHashSet<>();
+        if (levels != null) {
+            for (String level : levels) {
+                if (level != null && !level.isEmpty() && !"sitepoint".equalsIgnoreCase(level)) {
+                    result.add(level);
+                }
+            }
+        }
+        mapLevels = result;
+    }
+
     /** Reloads the counts off the main thread and rebinds the panel. */
     public void refresh() {
         if (panel == null) {
@@ -152,6 +171,11 @@ public class ActivityProgressPanel {
             }
             List<String> ordered = orderLevels(loaded, order);
             List<String> selectable = selectableLevels(ordered, order);
+            for (String mapLevel : mapLevels) {
+                if (!selectable.contains(mapLevel)) {
+                    selectable.add(mapLevel);
+                }
+            }
             Map<String, Map<ActivityProgressState, Integer>> finalCounts = loaded;
             application.getAppExecutors().mainThread().execute(() -> bind(ordered, selectable, finalCounts));
         });

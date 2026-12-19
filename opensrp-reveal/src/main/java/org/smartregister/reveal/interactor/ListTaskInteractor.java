@@ -618,6 +618,34 @@ public class ListTaskInteractor extends BaseInteractor {
                                 }
                             }
 
+                            // A user who may create tasks (permission CREATE_TASK) must be able to
+                            // tap the operational area and its ancestors, with or without tasks, so
+                            // they are drawn as queryable features too. Only locations at or below
+                            // the user's assignment are added: ancestors above it stay boundaries.
+                            if (org.smartregister.reveal.util.DeviceTaskCreation.hasAnyPermission()) {
+                                List<String> creatableIds = new ArrayList<>();
+                                creatableIds.add(operationalAreaLocation.getId());
+                                for (Feature parentFeature : parentLocations) {
+                                    if (parentFeature.id() != null) {
+                                        creatableIds.add(parentFeature.id());
+                                    }
+                                }
+                                for (String locationId : creatableIds) {
+                                    if (renderedIds.contains(locationId)
+                                            || !org.smartregister.reveal.util.DeviceTaskCreation.isInAssignment(locationId)) {
+                                        continue;
+                                    }
+                                    Location creatableLocation = operationalAreaLocation.getId().equals(locationId)
+                                            ? operationalAreaLocation
+                                            : Utils.getLocationById(locationId);
+                                    if (creatableLocation != null && creatableLocation.getProperties() != null
+                                            && creatableLocation.getGeometry() != null) {
+                                        structures.add(creatableLocation);
+                                        renderedIds.add(locationId);
+                                    }
+                                }
+                            }
+
                             // Site points sit one level below their site, so they are not children
                             // of the operational area. Add the points of every site drawn here; they
                             // carry no tasks (the task stays on the site) and are drawn as symbols

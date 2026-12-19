@@ -105,6 +105,8 @@ public class RevealMapHelper {
 
     public static final String SITE_POINT_LAYER = "site-point-symbol-layer";
 
+    public static final String SITE_OUTLINE_LAYER = "site-outline-layer";
+
     public static final String SITE_POINT_BUFFER_LAYER = "site-point-buffer-layer";
 
     private static final String SITE_POINT_BUFFER_SOURCE = "site-point-buffer-source";
@@ -184,7 +186,29 @@ public class RevealMapHelper {
         symbolLayer.setFilter(eq(get(TYPE), StructureType.POTENTIAL_AREA_OF_TRANSMISSION));
         mMapboxMapStyle.addLayer(symbolLayer);
 
+        addSiteOutlineLayer(mMapboxMapStyle, context);
         addSitePointLayer(mMapboxMapStyle, context);
+    }
+
+    /**
+     * Outline of site polygons, drawn as its own line layer. The style's polygon layer draws the
+     * outline with its fill opacity, so choosing another level in the level selector dims the site
+     * fill and outline to almost nothing; this layer is not part of the level focus, so the site
+     * boundary stays visible. Display only: it is not in the tap query.
+     */
+    private static void addSiteOutlineLayer(@NonNull Style style, Context context) {
+        if (style.getLayer(SITE_OUTLINE_LAYER) != null) {
+            return;
+        }
+        LineLayer outline = new LineLayer(SITE_OUTLINE_LAYER, context.getString(R.string.reveal_datasource_name));
+        outline.setProperties(lineColor("#1C2430"), lineWidth(2f), lineJoin(Property.LINE_JOIN_ROUND));
+        outline.setFilter(all(eq(geometryType(), literal("Polygon")),
+                eq(get(GEOGRAPHIC_LEVEL_PROPERTY), literal(Utils.SITE))));
+        if (style.getLayer(SITE_POINT_LAYER) != null) {
+            style.addLayerBelow(outline, SITE_POINT_LAYER);
+        } else {
+            style.addLayer(outline);
+        }
     }
 
     /**

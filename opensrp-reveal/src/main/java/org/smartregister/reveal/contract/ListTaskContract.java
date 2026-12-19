@@ -87,7 +87,7 @@ public interface ListTaskContract {
          * user pick one. Used when a location on an upper level of the hierarchy holds more than
          * one task. The chosen task is reported back via {@link Presenter#onTaskSelected(Task)}.
          */
-        void displayTaskSelectionDialog(java.util.List<Task> tasks, String locationName);
+        void displayTaskSelectionDialog(java.util.List<Task> tasks, String locationName, String locationId);
 
         /** Geographic level focused in the activity progress panel, or null for all levels. */
         @androidx.annotation.Nullable

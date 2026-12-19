@@ -148,11 +148,25 @@ public class TaskServiceHelper extends BaseHelper {
         this.hdssRepository = RevealApplication.getInstance().getHdssRepository();
     }
 
+    /** Logcat tag for the task pull and push (filter on it to follow a task sync). */
+    public static final String SYNC_TAG = "TaskSync";
+
     public List<Task> syncTasks() {
-        List<Task> fetchedTasks = fetchTasksFromServer();
-        taskServiceProcessor.processDuplicateTasks();
+        Timber.tag(SYNC_TAG).i("syncTasks start (pull, duplicates, push created, push status)");
+        List<Task> fetchedTasks;
+        try {
+            fetchedTasks = fetchTasksFromServer();
+            Timber.tag(SYNC_TAG).i("pull done: %d task(s) fetched", fetchedTasks == null ? -1 : fetchedTasks.size());
+            taskServiceProcessor.processDuplicateTasks();
+            Timber.tag(SYNC_TAG).i("duplicate processing done");
+        } catch (RuntimeException e) {
+            // The push below would never run; say so.
+            Timber.tag(SYNC_TAG).e(e, "syncTasks stopped before the push of created tasks");
+            throw e;
+        }
         syncCreatedTaskToServer();
         syncTaskStatusToServer();
+        Timber.tag(SYNC_TAG).i("syncTasks end");
         return fetchedTasks;
     }
 
@@ -349,6 +363,12 @@ public class TaskServiceHelper extends BaseHelper {
     public void syncCreatedTaskToServer() {
         HTTPAgent httpAgent = getHttpAgent();
         List<Task> tasks = taskRepository.getAllUnsynchedCreatedTasks();
+        Timber.tag(SYNC_TAG).i("push created tasks: %d task(s) with sync status Created", tasks.size());
+        for (Task task : tasks) {
+            Timber.tag(SYNC_TAG).d("  to push: id=%s code=%s status=%s forEntity=%s structureId=%s plan=%s focus=%s",
+                    task.getIdentifier(), task.getCode(), task.getStatus(), task.getForEntity(),
+                    task.getStructureId(), task.getPlanIdentifier(), task.getFocus());
+        }
         if (PreferencesUtil.getInstance().isGdrsPlan().equals("TRUE")){
             appendCreatedHdssPersonDataToRequest(tasks);
         } else {
@@ -359,14 +379,19 @@ public class TaskServiceHelper extends BaseHelper {
             startTaskTrace(PUSH, tasks.size());
             String jsonPayload = taskGson.toJson(tasks);
             String baseUrl = CoreLibrary.getInstance().context().configuration().dristhiBaseURL();
+            Timber.tag(SYNC_TAG).i("POST %s/%s, %d task(s), payload %d chars", baseUrl, ADD_TASK_URL,
+                    tasks.size(), jsonPayload.length());
             Response<String> response = httpAgent.postWithJsonResponse(
                     MessageFormat.format("{0}/{1}",
                             baseUrl,
                             ADD_TASK_URL),
                     jsonPayload);
             stopTrace(taskSyncTrace);
+            Timber.tag(SYNC_TAG).i("response: failure=%s status=%s payload=%s", response.isFailure(),
+                    response.status(), response.payload());
             if (response.isFailure()) {
                 Timber.tag("Reveal Exception").w("Failed to create new tasks on server.: %s", response.payload());
+                Timber.tag(SYNC_TAG).w("push failed, the %d task(s) stay Created and are retried at the next sync", tasks.size());
                 FirebaseLogger.logApiFailures(jsonPayload,response);
                 return;
             }
@@ -379,16 +404,27 @@ public class TaskServiceHelper extends BaseHelper {
                 for (Task task : tasks) {
                     if (!unprocessedIds.contains(task.getIdentifier())) {
                         taskRepository.markTaskAsSynced(task.getIdentifier());
+                        Timber.tag(SYNC_TAG).i("  accepted by the server, marked synced: %s", task.getIdentifier());
+                    } else {
+                        Timber.tag(SYNC_TAG).w("  rejected by the server (not processed), stays Created: %s (see the server log for the reason)",
+                                task.getIdentifier());
                     }
                 }
+            } else {
+                // Nothing is marked synced when the body is empty; the tasks are pushed again next time.
+                Timber.tag(SYNC_TAG).w("response body is empty: no task was marked synced");
             }
 
+        } else {
+            Timber.tag(SYNC_TAG).i("nothing to push");
         }
     }
 
     private void appendCreatedLocationDataToRequest(final List<Task> tasks) {
         List<String> structureIds = tasks.stream().filter(task -> task.getForEntity().equals(task.getStructureId())).map(Task::getStructureId).collect(Collectors.toList());
         List<Location> structures = structureRepository.getLocationsByIds(structureIds);
+        Timber.tag(SYNC_TAG).d("location data: %d task(s) on their own location, %d row(s) found in the structure table",
+                structureIds.size(), structures.size());
         structures.stream().forEach(structure -> {
             List<Task> structureTasks = tasks.stream().filter(task -> task.getForEntity().equals(structure.getId())).collect(
                     Collectors.toList());

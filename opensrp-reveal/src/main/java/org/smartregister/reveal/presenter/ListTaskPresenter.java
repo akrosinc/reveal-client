@@ -418,7 +418,8 @@ public class ListTaskPresenter implements ListTaskContract.Presenter, PasswordRe
             this.clickedPoint = point;
             this.mapboxMap = mapboxMap;
             Feature upperLevelFeature = queryClickedPolygonFeature(mapboxMap, point);
-            if (upperLevelFeature != null && getTaskCount(upperLevelFeature) > 0) {
+            if (upperLevelFeature != null && (getTaskCount(upperLevelFeature) > 0
+                    || org.smartregister.reveal.util.DeviceTaskCreation.canCreateAt(upperLevelFeature.id()))) {
                 onUpperLevelFeatureSelected(upperLevelFeature);
             } else if (StringUtils.isNotBlank(listTaskView.getFocusedGeographicLevel())) {
                 notifyNoTaskOnFocusedLevel();
@@ -525,6 +526,13 @@ public class ListTaskPresenter implements ListTaskContract.Presenter, PasswordRe
             }
             return null;
         }
+        // No level focus: a feature that carries a task wins over task-less ones (upper-level
+        // polygons the user may create tasks on overlap their children).
+        for (Feature candidate : features) {
+            if (candidate.hasProperty(TASK_IDENTIFIER)) {
+                return candidate;
+            }
+        }
         return features.get(0);
     }
 
@@ -573,14 +581,21 @@ public class ListTaskPresenter implements ListTaskContract.Presenter, PasswordRe
     @Override
     public void onTasksForLocationFetched(List<Task> tasks, Feature feature) {
         this.selectedFeature = feature;
-        if (tasks == null || tasks.isEmpty()) {
+        // A user who may create tasks here always gets the panel (also with no task or one task),
+        // so the "New task" section can be reached.
+        boolean mayCreate = feature != null
+                && org.smartregister.reveal.util.DeviceTaskCreation.canCreateAt(feature.id());
+        if ((tasks == null || tasks.isEmpty()) && !mayCreate) {
             listTaskView.displayNotification(listTaskView.getContext().getString(
                     R.string.task_not_found, prefsUtil.getCurrentOperationalArea()));
             return;
         }
-        if (tasks.size() == 1) {
+        if (tasks != null && tasks.size() == 1 && !mayCreate) {
             onTaskSelected(tasks.get(0));
         } else {
+            if (tasks == null) {
+                tasks = new ArrayList<>();
+            }
             String locationName = feature != null
                     && feature.hasProperty(org.smartregister.reveal.util.Constants.Map.NAME_PROPERTY)
                     ? feature.getStringProperty(org.smartregister.reveal.util.Constants.Map.NAME_PROPERTY)
@@ -606,8 +621,42 @@ public class ListTaskPresenter implements ListTaskContract.Presenter, PasswordRe
         pendingTaskListLocationName = null;
         locationCheckedFeatureId = selectedFeature == null ? null : selectedFeature.id();
         Timber.tag("SiteCheck").d("task list allowed feature=%s tasks=%d", locationCheckedFeatureId, tasks.size());
-        listTaskView.displayTaskSelectionDialog(tasks, locationName);
+        listTaskView.displayTaskSelectionDialog(tasks, locationName, locationCheckedFeatureId);
         return true;
+    }
+
+    /**
+     * The user chose "New task" for a plan action in the task selection panel: create the task at
+     * the selected location (checked against the user's permission and assignment), then open its form
+     * the same way as a task picked from the list. The location check already ran before the panel opened.
+     */
+    public void onCreateTaskRequested(String actionId) {
+        final Feature feature = selectedFeature;
+        if (feature == null || feature.id() == null || actionId == null) {
+            return;
+        }
+        final String locationId = feature.id();
+        RevealApplication.getInstance().getAppExecutors().diskIO().execute(() -> {
+            org.smartregister.domain.Action chosen = null;
+            for (org.smartregister.domain.Action action
+                    : org.smartregister.reveal.util.DeviceTaskCreation.creatableActions(locationId)) {
+                if (actionId.equals(action.getIdentifier())) {
+                    chosen = action;
+                    break;
+                }
+            }
+            if (chosen == null) {
+                Timber.tag("TaskRender").w("onCreateTaskRequested: action %s is not allowed at %s", actionId, locationId);
+                return;
+            }
+            final Task task = org.smartregister.reveal.util.TaskUtils.getInstance()
+                    .generateOnDemandTask(chosen, locationId);
+            RevealApplication.getInstance().getAppExecutors().mainThread().execute(() -> {
+                RevealApplication.getInstance().setRefreshMapOnEventSaved(true);
+                locationCheckedFeatureId = locationId;
+                onTaskSelected(task);
+            });
+        });
     }
 
     /** Forgets a pending task list and an earlier pass of the location check (new tap). */
@@ -786,6 +835,13 @@ public class ListTaskPresenter implements ListTaskContract.Presenter, PasswordRe
     }
 
     private void onFeatureSelectedByNormalClick(Feature feature) {
+        // A user who may create tasks at this location always gets the task panel (history plus
+        // "New task"), also when the location has no task yet or only one.
+        if (org.smartregister.reveal.util.DeviceTaskCreation.canCreateAt(feature.id())) {
+            listTaskInteractor.fetchTasksForLocation(
+                    PreferencesUtil.getInstance().getCurrentPlanId(), feature.id(), feature);
+            return;
+        }
         if (!feature.hasProperty(TASK_IDENTIFIER)) {
           listTaskView.displayNotification(listTaskView.getContext().getString(R.string.task_not_found, prefsUtil.getCurrentOperationalArea()));
             return;

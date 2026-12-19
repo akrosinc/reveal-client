@@ -12,6 +12,7 @@ import androidx.recyclerview.widget.RecyclerView;
 import org.joda.time.DateTime;
 import org.joda.time.format.DateTimeFormat;
 import org.joda.time.format.DateTimeFormatter;
+import org.smartregister.domain.Action;
 import org.smartregister.domain.Task;
 import org.smartregister.reveal.R;
 import org.smartregister.reveal.model.TaskActionGroup;
@@ -41,9 +42,13 @@ public class TaskSelectionOverviewAdapter
     private static final int TYPE_HEADER = 0;
     private static final int TYPE_LATEST = 1;
     private static final int TYPE_ACTION = 2;
+    private static final int TYPE_NEW = 3;
 
     /** Callbacks for the tap targets on this screen. */
     public interface Listener {
+        /** A "New task" row was tapped: the user wants to create a task for this plan action. */
+        void onNewTaskClick(@NonNull Action action);
+
         /** A task row in the "Current tasks" or "Completed" section was tapped. */
         void onLatestTaskClick(@NonNull Task task);
 
@@ -57,6 +62,7 @@ public class TaskSelectionOverviewAdapter
         final String headerTitle;
         final TaskActionGroup group;
         final Task task;
+        final Action action;
 
         Row(int type, String headerTitle, TaskActionGroup group) {
             this(type, headerTitle, group, null);
@@ -67,7 +73,25 @@ public class TaskSelectionOverviewAdapter
             this.headerTitle = headerTitle;
             this.group = group;
             this.task = task;
+            this.action = null;
         }
+
+        Row(Action action) {
+            this.type = TYPE_NEW;
+            this.headerTitle = null;
+            this.group = null;
+            this.task = null;
+            this.action = action;
+        }
+    }
+
+    private List<Action> newTaskActions = new ArrayList<>();
+    private String newTaskTitle = "";
+
+    /** Actions the user may create a task for here; call before {@link #setGroups}. */
+    public void setNewTaskActions(@Nullable List<Action> actions, @NonNull String sectionTitle) {
+        newTaskActions = actions == null ? new ArrayList<>() : new ArrayList<>(actions);
+        newTaskTitle = sectionTitle;
     }
 
     private static boolean isCompleted(@Nullable Task task) {
@@ -93,7 +117,16 @@ public class TaskSelectionOverviewAdapter
                           @NonNull String completedTitle, @NonNull String actionsTitle) {
         rows.clear();
 
-        rows.add(new Row(TYPE_HEADER, currentTitle, null));
+        if (!newTaskActions.isEmpty()) {
+            rows.add(new Row(TYPE_HEADER, newTaskTitle, null));
+            for (Action action : newTaskActions) {
+                rows.add(new Row(action));
+            }
+        }
+
+        if (!groups.isEmpty()) {
+            rows.add(new Row(TYPE_HEADER, currentTitle, null));
+        }
         for (TaskActionGroup group : groups) {
             for (Task task : group.getTasks()) {
                 if (!isCompleted(task)) {
@@ -116,7 +149,9 @@ public class TaskSelectionOverviewAdapter
             rows.addAll(completed);
         }
 
-        rows.add(new Row(TYPE_HEADER, actionsTitle, null));
+        if (!groups.isEmpty()) {
+            rows.add(new Row(TYPE_HEADER, actionsTitle, null));
+        }
         for (TaskActionGroup group : groups) {
             rows.add(new Row(TYPE_ACTION, null, group));
         }
@@ -140,6 +175,9 @@ public class TaskSelectionOverviewAdapter
             case TYPE_LATEST:
                 return new LatestViewHolder(
                         inflater.inflate(R.layout.item_task_latest, parent, false));
+            case TYPE_NEW:
+                return new NewTaskViewHolder(
+                        inflater.inflate(R.layout.item_task_new_action, parent, false));
             case TYPE_ACTION:
             default:
                 return new ActionViewHolder(
@@ -154,6 +192,8 @@ public class TaskSelectionOverviewAdapter
             ((HeaderViewHolder) holder).bind(row.headerTitle);
         } else if (holder instanceof LatestViewHolder) {
             ((LatestViewHolder) holder).bind(row.group, row.task, listener);
+        } else if (holder instanceof NewTaskViewHolder) {
+            ((NewTaskViewHolder) holder).bind(row.action, listener);
         } else if (holder instanceof ActionViewHolder) {
             ((ActionViewHolder) holder).bind(row.group, listener);
         }
@@ -246,6 +286,21 @@ public class TaskSelectionOverviewAdapter
                     listener.onLatestTaskClick(task);
                 }
             });
+        }
+    }
+
+    static class NewTaskViewHolder extends RecyclerView.ViewHolder {
+        private final TextView actionTitle;
+
+        NewTaskViewHolder(@NonNull View itemView) {
+            super(itemView);
+            actionTitle = itemView.findViewById(R.id.new_action_title);
+        }
+
+        void bind(@NonNull Action action, @NonNull Listener listener) {
+            String title = action.getTitle() != null ? action.getTitle() : action.getCode();
+            actionTitle.setText(title == null ? "" : title);
+            itemView.setOnClickListener(v -> listener.onNewTaskClick(action));
         }
     }
 

@@ -64,6 +64,7 @@ import timber.log.Timber;
 
 import static org.smartregister.AllConstants.ENGLISH_LANGUAGE;
 import static org.smartregister.AllConstants.ENGLISH_LOCALE;
+import static org.smartregister.AllConstants.DEVICE_PERMISSIONS;
 import static org.smartregister.AllConstants.JURISDICTION_IDS;
 import static org.smartregister.AllConstants.KANNADA_LANGUAGE;
 import static org.smartregister.AllConstants.KANNADA_LOCALE;
@@ -393,6 +394,7 @@ public class UserService {
         saveJurisdictions(userInfo.jurisdictions);
         saveJurisdictionIds(userInfo.jurisdictionIds);
         saveOrganizations(getUserTeam(userInfo));
+        saveDevicePermissions(getUserTeam(userInfo));
         if (loginSuccessful &&
                 (StringUtils.isBlank(getUserDefaultLocationId(userInfo)) ||
                         StringUtils.isNotBlank(allSharedPreferences.fetchDefaultLocalityId(username))) &&
@@ -553,6 +555,43 @@ public class UserService {
     public Set<String> fetchOrganizations() {
         String organizationIds = allSharedPreferences.getPreference(ORGANIZATION_IDS);
         return Arrays.stream(StringUtils.split(organizationIds, ",")).collect(Collectors.toSet());
+    }
+
+    /**
+     * Saves the device permissions of the login response. Always written, also when the list is
+     * missing or empty ("[]"), so a permission removed on the server is cleared at the next login.
+     */
+    public void saveDevicePermissions(TeamMember teamMember) {
+        List<org.smartregister.domain.jsonmapping.util.DevicePermission> permissions = new ArrayList<>();
+        if (teamMember != null && teamMember.team != null && teamMember.team.devicePermissions != null) {
+            permissions = teamMember.team.devicePermissions;
+        }
+        allSharedPreferences.savePreference(DEVICE_PERMISSIONS, new com.google.gson.Gson().toJson(permissions));
+    }
+
+    /** Titles of the plan actions the user may create tasks for (permission CREATE_TASK); empty when none. */
+    public Set<String> fetchCreateTaskActionTitles() {
+        Set<String> titles = new java.util.LinkedHashSet<>();
+        try {
+            String json = allSharedPreferences.getPreference(DEVICE_PERMISSIONS);
+            if (StringUtils.isBlank(json)) {
+                return titles;
+            }
+            org.smartregister.domain.jsonmapping.util.DevicePermission[] permissions = new com.google.gson.Gson()
+                    .fromJson(json, org.smartregister.domain.jsonmapping.util.DevicePermission[].class);
+            if (permissions == null) {
+                return titles;
+            }
+            for (org.smartregister.domain.jsonmapping.util.DevicePermission permission : permissions) {
+                if (permission != null && org.smartregister.domain.jsonmapping.util.DevicePermission.CREATE_TASK
+                        .equals(permission.permission) && permission.actions != null) {
+                    titles.addAll(permission.actions);
+                }
+            }
+        } catch (Exception e) {
+            Timber.tag("Reveal Exception").w(e);
+        }
+        return titles;
     }
 
     public void saveUserInfo(User user) {

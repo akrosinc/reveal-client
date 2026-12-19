@@ -114,17 +114,28 @@ public class LocationTaskIntentService extends IntentService {
         PlanIntentServiceHelper planServiceHelper = PlanIntentServiceHelper.getInstance();
 
 
-        List<Location> syncedStructures = locationServiceHelper.fetchLocationsStructures();
-        Log.d("SYNC_TRACE_RVL", "LOCATIONS_FETCHED t=" + System.currentTimeMillis()
-                + " count=" + (syncedStructures == null ? 0 : syncedStructures.size()));
-        sendSyncStatusBroadcastMessage(FetchStatus.fetchStarted);
-        planServiceHelper.syncPlans();
+        List<Location> syncedStructures;
+        try {
+            Timber.tag(TaskServiceHelper.SYNC_TAG).i("doSync: step 1 locations");
+            syncedStructures = locationServiceHelper.fetchLocationsStructures();
+            Log.d("SYNC_TRACE_RVL", "LOCATIONS_FETCHED t=" + System.currentTimeMillis()
+                    + " count=" + (syncedStructures == null ? 0 : syncedStructures.size()));
+            sendSyncStatusBroadcastMessage(FetchStatus.fetchStarted);
+            Timber.tag(TaskServiceHelper.SYNC_TAG).i("doSync: step 2 plans");
+            planServiceHelper.syncPlans();
 
-        DataIntentServiceHelper dataIntentServiceHelper = DataIntentServiceHelper.getInstance();
-        dataIntentServiceHelper.getDBUserConfig();
-        dataIntentServiceHelper.pushDBToServer();
+            Timber.tag(TaskServiceHelper.SYNC_TAG).i("doSync: step 3 database user config and push");
+            DataIntentServiceHelper dataIntentServiceHelper = DataIntentServiceHelper.getInstance();
+            dataIntentServiceHelper.getDBUserConfig();
+            dataIntentServiceHelper.pushDBToServer();
+        } catch (RuntimeException e) {
+            // The task pull and the push of created tasks come after these steps and are skipped.
+            Timber.tag(TaskServiceHelper.SYNC_TAG).e(e, "doSync stopped before the task sync: created tasks were NOT pushed");
+            throw e;
+        }
 
         sendSyncStatusBroadcastMessage(FetchStatus.fetchStarted);
+        Timber.tag(TaskServiceHelper.SYNC_TAG).i("doSync: step 4 tasks");
         List<Task> synchedTasks = taskServiceHelper.syncTasks();
 
         TaskRepository taskRepository = RevealApplication.getInstance().getContext().getTaskRepository();
