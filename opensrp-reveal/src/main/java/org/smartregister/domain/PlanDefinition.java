@@ -62,13 +62,21 @@ public class PlanDefinition implements Comparable<PlanDefinition> , Serializable
     @JsonProperty
     private List<String> hierarchyGeographicLevels;
 
+    /** Config section with the ActivityProgress rules. */
+    public static final String ACTIVITY_PROGRESS_CONFIG = "activity_progress_config";
+
     /**
-     * Rules for evaluating a location's ActivityProgress state, from the plan's config template.
-     * Held as a generic map (the rule format is not fixed yet, and a Map keeps this class
-     * Serializable); null when the plan has no template, in which case built-in defaults apply.
+     * The whole config of the plan's config template, keyed by section (e.g.
+     * {@link #ACTIVITY_PROGRESS_CONFIG}). Held as a generic map so new sections need no model
+     * change; null when the plan has no template, in which case built-in defaults apply.
      */
     @JsonProperty
-    private Map<String, Object> activityProgressConfig;
+    private Map<String, Object> planConfig;
+
+    /** One section of {@link #planConfig}, or null when the plan has no template or no such section. */
+    public Object getPlanConfigSection(String section) {
+        return planConfig == null ? null : planConfig.get(section);
+    }
 
     @Override
     public int compareTo(PlanDefinition o) {

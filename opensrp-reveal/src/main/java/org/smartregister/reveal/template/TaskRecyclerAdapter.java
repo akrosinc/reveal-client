@@ -24,7 +24,7 @@ import java.util.List;
  *
  * <p>Only depends on {@link Task} and the display contracts
  * {@link TaskDisplayProvider} and {@link TaskRowCallbacks}.
- * No HDSS, no plan-specific logic.
+ * No plan-specific logic.
  */
 public class TaskRecyclerAdapter
         extends RecyclerView.Adapter<TaskRecyclerAdapter.TaskViewHolder> {

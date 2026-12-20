@@ -27,10 +27,15 @@ import com.google.android.material.navigation.NavigationView;
 import com.vijay.jsonwizard.customviews.TreeViewDialog;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Date;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.apache.commons.lang3.StringUtils;
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -62,9 +67,18 @@ public class DrawerMenuView implements View.OnClickListener, BaseDrawerContract.
   private TextView facilityTextView;
   private TextView operatorTextView;
   private TextView p2pSyncTextView;
-  private TextView hdssIndexCases;
-  private TextView hdsshouseholdIndexCases;
   private TextView dashboardLink;
+
+  /** Plan config template section listing the optional drawer items. */
+  private static final String DRAWER_MENU_CONFIG = "drawer_menu_config";
+
+  private static final String MENU_P2P_SYNC = "p2p_sync";
+  private static final String MENU_OTHER_FORMS = "other_forms";
+  private static final String MENU_FILLED_FORMS = "filled_forms";
+  private static final String MENU_OFFLINE_MAPS = "offline_maps";
+
+  /** Optional drawer items by config key, in layout order. */
+  private final Map<String, TextView> menuItems = new LinkedHashMap<>();
 
   private DrawerLayout mDrawerLayout;
 
@@ -114,7 +128,13 @@ public class DrawerMenuView implements View.OnClickListener, BaseDrawerContract.
           }
 
           @Override
-          public void onDrawerStateChanged(int newState) { // do nothing
+          public void onDrawerStateChanged(int newState) {
+            // The drawer starts to open (dragged or opened from the menu button): re-read the
+            // plan's drawer_menu_config, which a plan sync may have changed since set-up.
+            if (newState != DrawerLayout.STATE_IDLE
+                && !mDrawerLayout.isDrawerOpen(GravityCompat.START)) {
+              applyDrawerMenuConfig();
+            }
           }
         });
 
@@ -186,12 +206,6 @@ public class DrawerMenuView implements View.OnClickListener, BaseDrawerContract.
     facilityTextView = headerView.findViewById(R.id.facility_label);
     operatorTextView = headerView.findViewById(R.id.operator_label);
     p2pSyncTextView = headerView.findViewById(R.id.btn_navMenu_p2pSyncBtn);
-    hdssIndexCases = headerView.findViewById(R.id.btn_hdss_index_cases);
-    hdsshouseholdIndexCases = headerView.findViewById(R.id.btn_hdss_household_index_cases);
-
-    TextView offlineMapTextView = headerView.findViewById(R.id.btn_navMenu_offline_maps);
-
-    TextView summaryFormsTextView = headerView.findViewById(R.id.btn_navMenu_summaryForms);
 
     operationalAreaTextView.setOnClickListener(this);
 
@@ -199,58 +213,20 @@ public class DrawerMenuView implements View.OnClickListener, BaseDrawerContract.
 
     dashboardLink = headerView.findViewById(R.id.btn_link_dashboard);
 
-    if (getBuildCountry() == Country.ZAMBIA
-        || getBuildCountry() == Country.SENEGAL
-        || getBuildCountry() == Country.SENEGAL_EN
-        || getBuildCountry() == Country.NIGERIA
-        || getBuildCountry() == Country.MALI
-        || getBuildCountry() == Country.GDRS
-        || getBuildCountry() == Country.UW
-        || getBuildCountry() == Country.VL_ZM) { // Enable P2P sync and other forms
-
-      if (getBuildCountry() != Country.MALI) {
-        p2pSyncTextView.setVisibility(View.VISIBLE);
-        p2pSyncTextView.setOnClickListener(this);
+    // Optional items are shown per plan from the plan config template (drawer_menu_config);
+    // the dashboard link is no longer offered.
+    menuItems.clear();
+    menuItems.put(MENU_P2P_SYNC, p2pSyncTextView);
+    menuItems.put(MENU_OTHER_FORMS, headerView.findViewById(R.id.btn_navMenu_summaryForms));
+    menuItems.put(MENU_FILLED_FORMS, headerView.findViewById(R.id.btn_navMenu_filled_forms));
+    menuItems.put(MENU_OFFLINE_MAPS, headerView.findViewById(R.id.btn_navMenu_offline_maps));
+    for (TextView item : menuItems.values()) {
+      if (item != null) {
+        item.setOnClickListener(this);
       }
-
-      if (getBuildCountry() != Country.UW && getBuildCountry() != Country.VL_ZM) {
-        summaryFormsTextView.setVisibility(View.VISIBLE);
-        summaryFormsTextView.setOnClickListener(this);
-      }
-
-      if (getBuildCountry() != Country.NIGERIA && getBuildCountry() != Country.UW) {
-        // Nigeria build currently does not have support for filled forms
-        TextView filledForms = headerView.findViewById(R.id.btn_navMenu_filled_forms);
-        filledForms.setVisibility(View.VISIBLE);
-        filledForms.setOnClickListener(this);
-      }
-      if (getBuildCountry() == Country.GDRS) {
-        hdssIndexCases.setVisibility(View.VISIBLE);
-        hdssIndexCases.setOnClickListener(this);
-        hdsshouseholdIndexCases.setVisibility(View.VISIBLE);
-        hdsshouseholdIndexCases.setOnClickListener(this);
-      }
-
-    } else if (getBuildCountry() == Country.KENYA
-        || getBuildCountry() == Country.RWANDA
-        || getBuildCountry() == Country.RWANDA_EN
-        || getBuildCountry() == Country.GDRS) {
-      summaryFormsTextView.setVisibility(View.VISIBLE);
-      summaryFormsTextView.setOnClickListener(this);
-
-      TextView filledForms = headerView.findViewById(R.id.btn_navMenu_filled_forms);
-      filledForms.setVisibility(View.VISIBLE);
-      filledForms.setOnClickListener(this);
-
-      dashboardLink.setVisibility(View.VISIBLE);
-      dashboardLink.setOnClickListener(this);
     }
-
-    if (getBuildCountry() != Country.MALI) {
-      offlineMapTextView.setVisibility(View.VISIBLE);
-      offlineMapTextView.setOnClickListener(this);
-    }
-
+    hideView(dashboardLink);
+    applyDrawerMenuConfig();
     headerView.findViewById(R.id.logout_button).setOnClickListener(this);
     View syncButton = headerView.findViewById(R.id.sync_button);
     syncButton.setOnClickListener(this);
@@ -308,6 +284,41 @@ public class DrawerMenuView implements View.OnClickListener, BaseDrawerContract.
   @Override
   public void setPlan(String campaign) {
     planTextView.setText(campaign);
+    applyDrawerMenuConfig();
+  }
+
+  /**
+   * Shows the optional drawer items listed in the selected plan's {@code drawer_menu_config} (a list
+   * of keys: p2p_sync, other_forms, filled_forms, offline_maps). The config is mandatory: with no plan
+   * selected, no template or no such section, none of them shows. Unknown keys are ignored; the order
+   * on screen is the layout order.
+   */
+  private void applyDrawerMenuConfig() {
+    Set<String> enabled = new HashSet<>();
+    String planId = PreferencesUtil.getInstance().getCurrentPlanId();
+    PlanDefinition plan =
+        StringUtils.isBlank(planId) ? null : planDefinitionRepository.findPlanDefinitionById(planId);
+    Object section = plan == null ? null : plan.getPlanConfigSection(DRAWER_MENU_CONFIG);
+    if (section instanceof Collection) {
+      for (Object key : (Collection<?>) section) {
+        if (key != null) {
+          enabled.add(key.toString().trim().toLowerCase(Locale.ENGLISH));
+        }
+      }
+    } else if (section != null) {
+      Timber.w("Plan %s: %s is not a list; no optional drawer items shown", planId, DRAWER_MENU_CONFIG);
+    }
+    for (Map.Entry<String, TextView> item : menuItems.entrySet()) {
+      if (item.getValue() != null) {
+        item.getValue().setVisibility(enabled.contains(item.getKey()) ? View.VISIBLE : View.GONE);
+      }
+    }
+  }
+
+  private static void hideView(@Nullable View view) {
+    if (view != null) {
+      view.setVisibility(View.GONE);
+    }
   }
 
   @Override
@@ -458,10 +469,7 @@ public class DrawerMenuView implements View.OnClickListener, BaseDrawerContract.
     else if (v.getId() == R.id.plan_selector) presenter.onShowPlanSelector();
     else if (v.getId() == R.id.logout_button) RevealApplication.getInstance().logoutCurrentUser();
     else if (v.getId() == R.id.btn_navMenu_p2pSyncBtn) startP2PActivity();
-    else if (v.getId() == R.id.btn_hdss_index_cases) startIndexCaseActivity();
-    else if (v.getId() == R.id.btn_hdss_household_index_cases) {
-      startHouseholdIndexCaseActivity();
-    } else if (v.getId() == R.id.btn_navMenu_summaryForms) {
+    else if (v.getId() == R.id.btn_navMenu_summaryForms) {
       if (StringUtils.isBlank(PreferencesUtil.getInstance().getCurrentPlan())
           || StringUtils.isBlank(PreferencesUtil.getInstance().getCurrentFacility())) {
         //
@@ -524,19 +532,12 @@ public class DrawerMenuView implements View.OnClickListener, BaseDrawerContract.
   @Override
   public void onResume() {
     presenter.onViewResumed();
+    // The plan (and its config) may have been synced since the drawer was set up.
+    applyDrawerMenuConfig();
   }
 
   private void startP2PActivity() {
     getContext().startActivity(new Intent(getContext(), LocationPickerActivity.class));
-  }
-
-  private void startIndexCaseActivity() {
-    getContext().startActivity(new Intent(getContext(), OutstandingIndexCaseActivity.class));
-  }
-
-  private void startHouseholdIndexCaseActivity() {
-    getContext()
-        .startActivity(new Intent(getContext(), OutstandingIndexCaseHouseholdActivity.class));
   }
 
   @Override
@@ -597,21 +598,6 @@ public class DrawerMenuView implements View.OnClickListener, BaseDrawerContract.
     ProgressBar eventSyncProgressBar =
         this.activity.getActivity().findViewById(R.id.event_sync_progress_bar);
 
-    if ("TRUE".equals(preferencesUtil.isGdrsPlan())) {
-
-      TextView hdssSyncLabel =
-          this.activity.getActivity().findViewById(R.id.hdss_sync_progress_bar_label);
-      ProgressBar hdssSyncProgressBar =
-          this.activity.getActivity().findViewById(R.id.hdss_sync_progress_bar);
-
-      hdssSyncLabel.setText(
-          String.format(
-              this.activity.getActivity().getResources().getString(R.string.progressBarLabel),
-              "HDSS",
-              0));
-      hdssSyncProgressBar.setProgress(0);
-    }
-
     totalProgressIndicatorView.setProgress(0);
     totalProgressIndicatorView.setTitle("Sync Progress: 0%");
 
@@ -639,6 +625,17 @@ public class DrawerMenuView implements View.OnClickListener, BaseDrawerContract.
             "Events",
             0));
     eventSyncProgressBar.setProgress(0);
+
+    TextView activityProgressSyncLabel =
+        this.activity.getActivity().findViewById(R.id.activity_progress_sync_progress_bar_label);
+    ProgressBar activityProgressSyncBar =
+        this.activity.getActivity().findViewById(R.id.activity_progress_sync_progress_bar);
+    activityProgressSyncLabel.setText(
+        String.format(
+            this.activity.getActivity().getResources().getString(R.string.progressBarLabel),
+            this.activity.getActivity().getResources().getString(R.string.activity_progress_sync_entity),
+            0));
+    activityProgressSyncBar.setProgress(0);
   }
 
   private void startOtherFormsActivity() {

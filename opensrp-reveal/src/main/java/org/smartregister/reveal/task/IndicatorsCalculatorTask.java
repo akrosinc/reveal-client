@@ -54,7 +54,6 @@ public class IndicatorsCalculatorTask extends AsyncTask<Void, Void, IndicatorDet
 
   private TableLayout tempTableLayoutViewMali;
 
-  private TableLayout tempTableLayoutViewGdrs;
   private TableLayout tempTableLayoutViewNIH;
   private TableLayout tempTableLayoutViewZamSur;
 
@@ -79,7 +78,6 @@ public class IndicatorsCalculatorTask extends AsyncTask<Void, Void, IndicatorDet
     tempTableLayoutViewNGSurvey = activity.findViewById(R.id.tempTableViewNGSurvey);
     tempTableLayoutViewKenya = activity.findViewById(R.id.tempTableViewKenya);
     tempTableLayoutViewMali = activity.findViewById(R.id.tempTableViewMALI);
-    tempTableLayoutViewGdrs = activity.findViewById(R.id.tempTableViewGDRS);
     tempTableLayoutViewNIH = activity.findViewById(R.id.tempTableViewNIH);
     tempTableLayoutViewZamSur = activity.findViewById(R.id.tempTableViewZamSurvey);
   }
@@ -145,10 +143,6 @@ public class IndicatorsCalculatorTask extends AsyncTask<Void, Void, IndicatorDet
       indicatorDetails = IndicatorUtils.processIndicatorsKenya(tasks);
       indicatorDetails.setSprayIndicatorList(
           IndicatorUtils.populateKenyaIndicators(activity, indicatorDetails));
-    } else if (getBuildCountry() == Country.GDRS) {
-      indicatorDetails = IndicatorUtils.processIndicatorsGdrs(this.tasks);
-      indicatorDetails.setSprayIndicatorList(
-          IndicatorUtils.populateGdrsIndicators(this.activity, indicatorDetails));
     }
     return indicatorDetails;
   }
@@ -219,15 +213,12 @@ public class IndicatorsCalculatorTask extends AsyncTask<Void, Void, IndicatorDet
         setNigeriaProgressIndicators(indicatorDetails);
       }
 
-    } else if (getBuildCountry() == Country.GDRS) {
-      setGdrsProgressIndicators(indicatorDetails);
     }
     tempTableLayoutView.setVisibility(View.GONE);
     tempTableLayoutViewKenya.setVisibility(View.GONE);
     tempTableLayoutViewMali.setVisibility(View.GONE);
     tempTableLayoutViewNG.setVisibility(View.GONE);
     tempTableLayoutViewNGSurvey.setVisibility(View.GONE);
-    tempTableLayoutViewGdrs.setVisibility(View.GONE);
     tempTableLayoutViewNIH.setVisibility(View.GONE);
     tempTableLayoutViewZamSur.setVisibility(View.GONE);
 
@@ -282,11 +273,6 @@ public class IndicatorsCalculatorTask extends AsyncTask<Void, Void, IndicatorDet
       tableView.setVisibility(View.GONE);
       populateTableView(
           getTableRowsKenya(), indicatorDetails.getSprayIndicatorList(), tempTableLayoutViewKenya);
-    } else if (getBuildCountry() == Country.GDRS) {
-      tempTableLayoutViewGdrs.setVisibility(View.VISIBLE);
-
-      populateTableView(
-          getTableRowsGdrs(), indicatorDetails.getSprayIndicatorList(), tempTableLayoutViewGdrs);
     } else if (getBuildCountry() == Country.NIH) {
       tempTableLayoutViewNIH.setVisibility(View.VISIBLE);
       populateTableView(
@@ -415,33 +401,6 @@ public class IndicatorsCalculatorTask extends AsyncTask<Void, Void, IndicatorDet
     progressIndicator3.setSubTitle(activity.getString(R.string.visited_over_total));
   }
 
-  private void setGdrsProgressIndicators(final IndicatorDetails indicatorDetails) {
-
-    progressIndicator4.setVisibility(View.VISIBLE);
-
-    progressIndicator.setProgress(indicatorDetails.getIndexMemberCoverage());
-    progressIndicator.setTitle(
-        this.activity.getString(R.string.n_percent, indicatorDetails.getIndexMemberCoverage()));
-    progressIndicator.setSubTitle(activity.getString(R.string.index_case_confirmation));
-
-    progressIndicator2.setProgress(indicatorDetails.getRcdMemberCoverage());
-    progressIndicator2.setTitle(
-        this.activity.getString(R.string.n_percent, indicatorDetails.getRcdMemberCoverage()));
-    progressIndicator2.setSubTitle(activity.getString(R.string.rcd_coverage));
-
-    progressIndicator3.setProgress(indicatorDetails.getRcdPositiveMalariaMemberCoverage());
-    progressIndicator3.setTitle(
-        this.activity.getString(
-            R.string.n_percent, indicatorDetails.getRcdPositiveMalariaMemberCoverage()));
-    progressIndicator3.setSubTitle(activity.getString(R.string.racd_malaria_prevalence));
-
-    progressIndicator4.setProgress(indicatorDetails.getPassiveIndexCaseDetection());
-    progressIndicator4.setTitle(
-        this.activity.getString(
-            R.string.n_percent, indicatorDetails.getPassiveIndexCaseDetection()));
-    progressIndicator4.setSubTitle(activity.getString(R.string.passive_index_case_detection));
-  }
-
   private void setNigeriaProgressIndicators(final IndicatorDetails indicatorDetails) {
     int totalStructures = indicatorDetails.getTotalStructures() - indicatorDetails.getIneligible();
     int visited = totalStructures - indicatorDetails.getNotVisited();
@@ -550,15 +509,6 @@ public class IndicatorsCalculatorTask extends AsyncTask<Void, Void, IndicatorDet
         R.id.mali_structure_partial_complete_mda_cell,
         R.id.mali_structure_refused_or_absent_cell,
         R.id.mali_individual_total_treated_cell);
-  }
-
-  private List<Integer> getTableRowsGdrs() {
-    return Arrays.asList(
-        R.id.gdrs_total_index_cases_unconfirmed,
-        R.id.gdrs_total_index_cases_confirmed,
-        R.id.gdrs_total_individuals_to_be_tested_for_RACD,
-        R.id.gdrs_total_HDSS_individuals_tested_for_RACD,
-        R.id.gdrs_total_RACD_cases_detected);
   }
 
   private List<Integer> getTableRowsNIHStr() {

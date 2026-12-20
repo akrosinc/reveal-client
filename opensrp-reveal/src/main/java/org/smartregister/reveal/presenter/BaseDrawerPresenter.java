@@ -45,7 +45,6 @@ import org.smartregister.reveal.util.Constants;
 import org.smartregister.reveal.util.Country;
 import org.smartregister.reveal.util.PreferencesUtil;
 import org.smartregister.reveal.view.EventRegisterActivity;
-import org.smartregister.sync.intent.HdssSyncIntentService;
 import org.smartregister.util.AssetHandler;
 import org.smartregister.util.SyncUtils;
 import org.smartregister.util.Utils;
@@ -305,13 +304,6 @@ public class BaseDrawerPresenter implements BaseDrawerContract.Presenter {
             prefsUtil.setCurrentFacilityLevel(planGeographicLevels.get(structureIndex - 2));
         }
 
-        List<String> collect = planDefinition.getActions().stream().map(Action::getTitle).collect(Collectors.toList());
-        prefsUtil.setIsGdrsPlan("FALSE");
-        if (collect.contains(Constants.Action.RCD) || collect.contains(INDEX_CASE)  || collect.contains(SECONDARY_INDEX_CASE) || collect.contains(SCREENING)) {
-            Intent createDB = new Intent(view.getContext(), HdssSyncIntentService.class);
-            view.getContext().getApplicationContext().startService(createDB);
-            prefsUtil.setIsGdrsPlan("TRUE");
-        }
         view.setPlan(name.get(0));
         view.setOperationalArea("");
         prefsUtil.setCurrentOperationalArea("");

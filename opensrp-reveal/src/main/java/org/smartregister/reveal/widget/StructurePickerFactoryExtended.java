@@ -74,7 +74,6 @@ import org.json.JSONException;
 import org.json.JSONObject;
 import org.smartregister.domain.Location;
 import org.smartregister.domain.PhysicalLocation;
-import org.smartregister.repository.HdssRepository;
 import org.smartregister.repository.LocationRepository;
 import org.smartregister.reveal.BuildConfig;
 import org.smartregister.reveal.R;
@@ -140,7 +139,6 @@ public class StructurePickerFactoryExtended
 
   private String household;
 
-  private HdssRepository hdssRepository;
 
   public StructurePickerFactoryExtended() {}
 
@@ -515,7 +513,6 @@ public class StructurePickerFactoryExtended
     key = jsonObject.optString(JsonFormConstants.KEY);
     step = stepName;
 
-    hdssRepository = RevealApplication.getInstance().getHdssRepository();
 
     String value = jsonObject.optString(JsonFormConstants.VALUE);
 

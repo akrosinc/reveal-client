@@ -43,7 +43,6 @@ import org.smartregister.receiver.ValidateAssignmentReceiver;
 import org.smartregister.repository.AllSettings;
 import org.smartregister.repository.AllSharedPreferences;
 import org.smartregister.repository.DBPullRepository;
-import org.smartregister.repository.HdssRepository;
 import org.smartregister.repository.LocationRepository;
 import org.smartregister.repository.LocationTagRepository;
 import org.smartregister.repository.PlanDefinitionRepository;
@@ -304,10 +303,6 @@ public class RevealApplication extends DrishtiApplication
 
     public LocationRepository getLocationRepository() {
         return CoreLibrary.getInstance().context().getLocationRepository();
-    }
-
-    public HdssRepository getHdssRepository() {
-        return CoreLibrary.getInstance().context().getHdssRepository();
     }
 
     public DBPullRepository getDBPullRepository() {
@@ -592,7 +587,6 @@ public class RevealApplication extends DrishtiApplication
 //import org.smartregister.repository.AllSettings;
 //import org.smartregister.repository.AllSharedPreferences;
 //import org.smartregister.repository.DBPullRepository;
-//import org.smartregister.repository.HdssRepository;
 //import org.smartregister.repository.LocationRepository;
 //import org.smartregister.repository.LocationTagRepository;
 //import org.smartregister.repository.PlanDefinitionRepository;
@@ -845,10 +839,6 @@ public class RevealApplication extends DrishtiApplication
 //
 //    public LocationRepository getLocationRepository() {
 //        return CoreLibrary.getInstance().context().getLocationRepository();
-//    }
-//
-//    public HdssRepository getHdssRepository() {
-//        return CoreLibrary.getInstance().context().getHdssRepository();
 //    }
 //
 //    public DBPullRepository getDBPullRepository() {

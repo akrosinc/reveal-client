@@ -199,12 +199,13 @@ public class SyncUtils {
                 BooleanUtils.toInteger(PreferencesUtil.getInstance().isAllLocationsSynced()) +
                 BooleanUtils.toInteger(PreferencesUtil.getInstance().isAllPlansSynced()) +
                 BooleanUtils.toInteger(PreferencesUtil.getInstance().isAllTasksSynced()) +
-                BooleanUtils.toInteger(PreferencesUtil.getInstance().isAllHdssSynced())) * 100 / 5;
+                BooleanUtils.toInteger(PreferencesUtil.getInstance().isAllActivityProgressSynced())) * 100 / SYNC_ENTITY_COUNT;
         } else {
         return  (BooleanUtils.toInteger(PreferencesUtil.getInstance().isAllEventsSynced()) +
                 BooleanUtils.toInteger(PreferencesUtil.getInstance().isAllLocationsSynced()) +
                 BooleanUtils.toInteger(PreferencesUtil.getInstance().isAllPlansSynced()) +
-                BooleanUtils.toInteger(PreferencesUtil.getInstance().isAllTasksSynced())) * 100 / SYNC_ENTITY_COUNT;
+                BooleanUtils.toInteger(PreferencesUtil.getInstance().isAllTasksSynced()) +
+                BooleanUtils.toInteger(PreferencesUtil.getInstance().isAllActivityProgressSynced())) * 100 / SYNC_ENTITY_COUNT;
             }
     }
     public static void setAllEntityNotSynced(){
@@ -212,5 +213,6 @@ public class SyncUtils {
         PreferencesUtil.getInstance().setAllTasksSynced(false);
         PreferencesUtil.getInstance().setAllEventsSynced(false);
         PreferencesUtil.getInstance().setAllLocationsSynced(false);
+        PreferencesUtil.getInstance().setAllActivityProgressSynced(false);
     }
 }

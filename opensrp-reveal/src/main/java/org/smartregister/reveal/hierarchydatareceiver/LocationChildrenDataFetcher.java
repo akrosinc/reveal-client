@@ -1,6 +1,5 @@
 package org.smartregister.reveal.hierarchydatareceiver;
 
-import static org.smartregister.reveal.api.RevealService.HDSS_SEARCH_URL;
 import static org.smartregister.reveal.api.RevealService.LOCATION_STRUCTURE_URL;
 
 import com.google.gson.Gson;
@@ -31,7 +30,7 @@ public class LocationChildrenDataFetcher implements  HierarchyDataFetcher{
 
         HTTPAgent httpAgent = getHttpAgent();
         if (httpAgent == null) {
-            throw new IllegalArgumentException(HDSS_SEARCH_URL + " http agent is null");
+            throw new IllegalArgumentException("http agent is null");
         }
 
         String baseUrl = getFormattedBaseUrl();

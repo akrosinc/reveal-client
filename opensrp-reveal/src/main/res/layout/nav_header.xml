@@ -81,9 +81,10 @@
             style="?android:attr/progressBarStyleHorizontal"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_margin="20dp"
-            android:layout_marginStart="@dimen/drawer_margin"
-            android:layout_marginTop="@dimen/drawer_margin_vertical"
+            android:layout_marginStart="20dp"
+            android:layout_marginEnd="20dp"
+            android:layout_marginTop="4dp"
+            android:layout_marginBottom="4dp"
             android:indeterminate="false"
             android:max="100"
             android:progress="0"
@@ -108,9 +109,10 @@
             style="?android:attr/progressBarStyleHorizontal"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_margin="20dp"
-            android:layout_marginStart="@dimen/drawer_margin"
-            android:layout_marginTop="@dimen/drawer_margin_vertical"
+            android:layout_marginStart="20dp"
+            android:layout_marginEnd="20dp"
+            android:layout_marginTop="4dp"
+            android:layout_marginBottom="4dp"
             android:indeterminate="false"
             android:max="100"
             android:progress="0"
@@ -135,9 +137,10 @@
             style="?android:attr/progressBarStyleHorizontal"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_margin="20dp"
-            android:layout_marginStart="@dimen/drawer_margin"
-            android:layout_marginTop="@dimen/drawer_margin_vertical"
+            android:layout_marginStart="20dp"
+            android:layout_marginEnd="20dp"
+            android:layout_marginTop="4dp"
+            android:layout_marginBottom="4dp"
             android:indeterminate="false"
             android:max="100"
             android:progress="0"
@@ -162,9 +165,10 @@
             style="?android:attr/progressBarStyleHorizontal"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_margin="20dp"
-            android:layout_marginStart="@dimen/drawer_margin"
-            android:layout_marginTop="@dimen/drawer_margin_vertical"
+            android:layout_marginStart="20dp"
+            android:layout_marginEnd="20dp"
+            android:layout_marginTop="4dp"
+            android:layout_marginBottom="4dp"
             android:indeterminate="false"
             android:max="100"
             android:progress="0"
@@ -173,10 +177,12 @@
             app:layout_constraintTop_toBottomOf="@id/event_sync_progress_bar_label" />
 
 
+        <!-- ActivityProgress sync -->
         <TextView
-            android:id="@+id/hdss_sync_progress_bar_label"
+            android:id="@+id/activity_progress_sync_progress_bar_label"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:text="@string/activity_progress_sync_initial"
             android:layout_marginStart="@dimen/drawer_margin"
             android:layout_marginTop="@dimen/drawer_margin_vertical"
             android:textColor="@color/text_gray"
@@ -186,20 +192,20 @@
             app:layout_constraintTop_toBottomOf="@+id/event_sync_progress_bar" />
 
         <ProgressBar
-            android:id="@+id/hdss_sync_progress_bar"
+            android:id="@+id/activity_progress_sync_progress_bar"
             style="?android:attr/progressBarStyleHorizontal"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_margin="20dp"
-            android:layout_marginStart="@dimen/drawer_margin"
-            android:layout_marginTop="@dimen/drawer_margin_vertical"
+            android:layout_marginStart="20dp"
+            android:layout_marginEnd="20dp"
+            android:layout_marginTop="4dp"
+            android:layout_marginBottom="4dp"
             android:indeterminate="false"
             android:max="100"
             android:progress="0"
             android:visibility="visible"
             app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toBottomOf="@+id/hdss_sync_progress_bar_label" />
-
+            app:layout_constraintTop_toBottomOf="@+id/activity_progress_sync_progress_bar_label" />
     </androidx.constraintlayout.widget.ConstraintLayout>
 
     <!--sync progress indication end-->
@@ -282,32 +288,6 @@
         app:layout_constraintTop_toBottomOf="@id/btn_navMenu_filled_forms" />
 
     <TextView
-        android:id="@+id/btn_hdss_index_cases"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginStart="@dimen/drawer_margin"
-        android:layout_marginTop="@dimen/drawer_margin_vertical"
-        android:text="@string/floating_individuals"
-        android:textColor="@color/button_blue"
-        android:textSize="18sp"
-        android:visibility="gone"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/btn_navMenu_offline_maps" />
-
-    <TextView
-      android:id="@+id/btn_hdss_household_index_cases"
-      android:layout_width="wrap_content"
-      android:layout_height="wrap_content"
-      android:layout_marginStart="@dimen/drawer_margin"
-      android:layout_marginTop="@dimen/drawer_margin_vertical"
-      android:text="@string/household_index_cases"
-      android:textColor="@color/button_blue"
-      android:textSize="18sp"
-      android:visibility="gone"
-      app:layout_constraintStart_toStartOf="parent"
-      app:layout_constraintTop_toBottomOf="@id/btn_hdss_index_cases" />
-
-    <TextView
         android:id="@+id/btn_link_dashboard"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
@@ -318,7 +298,7 @@
         android:textSize="18sp"
         android:visibility="gone"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/btn_hdss_household_index_cases" />
+        app:layout_constraintTop_toBottomOf="@id/btn_navMenu_offline_maps" />
 
     <View
         android:id="@+id/header_separator"

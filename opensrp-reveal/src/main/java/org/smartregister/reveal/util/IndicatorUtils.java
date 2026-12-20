@@ -61,13 +61,11 @@ import net.sqlcipher.database.SQLiteException;
 import org.joda.time.DateTime;
 import org.smartregister.domain.Action;
 import org.smartregister.domain.Event;
-import org.smartregister.domain.IndividualTask;
 import org.smartregister.domain.Obs;
 import org.smartregister.domain.PlanDefinition;
 import org.smartregister.domain.Task;
 import org.smartregister.domain.db.EventClient;
 import org.smartregister.repository.EventClientRepository;
-import org.smartregister.repository.HdssRepository;
 import org.smartregister.repository.InterventionAdditionalDetailsRepository;
 import org.smartregister.reveal.R;
 import org.smartregister.reveal.application.RevealApplication;
@@ -351,57 +349,6 @@ public class IndicatorUtils {
 
     }
 
-    public static List<String> populateGdrsIndicators(Context context, IndicatorDetails indicatorDetails) {
-
-        List<String> indicators = new ArrayList<>();
-
-//        indicators.add(context.getResources().getString(R.string.totalRcdStructures));
-//        indicators.add(String.valueOf(indicatorDetails.getTotalRcdStructures()));
-
-//        indicators.add(context.getResources().getString(R.string.totalIndexStructure));
-//        indicators.add(String.valueOf(indicatorDetails.getTotalIndexStructure()));
-
-
-
-        indicators.add(context.getResources().getString(R.string.totalIndexCasesUnconfirmed));
-        indicators.add(String.valueOf(indicatorDetails.getTotalUnVisitIndexMembers()));
-
-        indicators.add(context.getResources().getString(R.string.totalIndexCasesConfirmed));
-        indicators.add(String.valueOf(indicatorDetails.getTotalCompleteIndexMemberTasks()));
-
-        indicators.add(context.getResources().getString(R.string.totalToBeTested));
-        indicators.add(String.valueOf(indicatorDetails.getTotalToBeTested()));
-
-        indicators.add(context.getResources().getString(R.string.totalHDSSindividualsTestedForRACD));
-        indicators.add(String.valueOf(indicatorDetails.getTotalRcdConsent()));
-
-        indicators.add(context.getResources().getString(R.string.totalRACDCasesDetected));
-        indicators.add(String.valueOf(indicatorDetails.getTotalRcdMemberTasks()));
-
-
-////        indicators.add(context.getResources().getString(R.string.totalCompleteIndexStructure));
-////        indicators.add(String.valueOf(indicatorDetails.getTotalCompleteIndexStructure()));
-//
-//
-//
-//
-//
-//        indicators.add(context.getResources().getString(R.string.totalVisitRCDStructure));
-//        indicators.add(String.valueOf(indicatorDetails.getTotalRcdStructures()));
-//
-//        indicators.add(context.getResources().getString(R.string.totalVisitIndexStructure));
-//        indicators.add(String.valueOf(indicatorDetails.getTotalIndexStructure()));
-//
-//        indicators.add(context.getResources().getString(R.string.totalUnVisitRcdStructures));
-//        indicators.add(String.valueOf(indicatorDetails.getTotalRcdStructures()));
-//
-//        indicators.add(context.getResources().getString(R.string.totalUnVisitIndexStructure));
-//        indicators.add(String.valueOf(indicatorDetails.getTotalIndexStructure()));
-
-        return indicators;
-
-    }
-
     public static IndicatorDetails getNamibiaIndicators(String locationId, String planId, SQLiteDatabase sqLiteDatabase) {
         String query = "select" + " sum(ifNull(ss.nSprayableTotal,0)) as foundStruct" + " ,sum(ifNull(ss.nSprayedTotalFirst,0)+ifNull(ss.nSprayedTotalMop,0)) as sprayedStruct" + " ,sum(ifNull(nSprayableTotal,0)- ifNull(nSprayedTotalFirst,0) - ifnull(nSprayedTotalMop,0)) as notSprayedStruct" + " from sprayed_structures ss " + " join location s on s._id=ss.id" + " where parent_id=? and ss.plan_id=?";
         IndicatorDetails indicatorDetails = new IndicatorDetails();
@@ -540,10 +487,10 @@ public class IndicatorUtils {
         indicators.add(context.getResources().getString(R.string.structure_total_survey));
         indicators.add(String.valueOf(indicatorDetails.getTotalStructures() - indicatorDetails.getIneligible()));
 
-//        indicators.add(context.getResources().getString(R.string.hdss_structures_visited_survey));
+//        indicators.add(context.getResources().getString(R.string.structures_visited_survey));
 //        indicators.add(String.valueOf(indicatorDetails.getFoundStructures()));
 
-        indicators.add(context.getResources().getString(R.string.hdss_structures_visited_survey));
+        indicators.add(context.getResources().getString(R.string.structures_visited_survey));
         indicators.add(String.valueOf(indicatorDetails.getSurveyedStructures()));
 
         indicators.add(context.getResources().getString(R.string.structures_not_visited_survey));
@@ -676,116 +623,6 @@ public class IndicatorUtils {
         indicatorDetails.setPzqDispensed(calculateDispensedPZQ(latestCddSupervisionEvents));
         indicatorDetails.setMbzDamaged(calculateDamagedMBZ(latestCddSupervisionEvents));
         indicatorDetails.setPzqDamaged(calculateDamagedPZQ(latestCddSupervisionEvents));
-        return indicatorDetails;
-    }
-
-    public static IndicatorDetails processIndicatorsGdrs(final List<TaskDetails> tasks) {
-
-        HdssRepository hdssRepository =  RevealApplication.getInstance().getContext().getHdssRepository();
-
-        Set<IndividualTask> individualBusinessStatuses = tasks.stream().flatMap(task ->{
-
-            return hdssRepository.getIndividualTasksByStructureId(task.getStructureId(),PreferencesUtil.getInstance().getCurrentPlanId())
-                .stream();
-            }
-        ).collect(Collectors.toSet());
-
-
-
-        Map<String, List<IndividualTask>> individualTotalIndexTasks = individualBusinessStatuses.stream()
-            .filter(task -> INDEX_CASE_MEMBER.equals(task.getCode()))
-            .collect(Collectors.groupingBy(IndividualTask::getCode, toList()));
-
-        Map<String, List<IndividualTask>> individualTotalRCDTasks = individualBusinessStatuses.stream()
-            .filter(task -> RCD_MEMBER.equals(task.getCode()))
-            .collect(Collectors.groupingBy(IndividualTask::getCode, toList()));
-
-        Map<String, List<IndividualTask>> individualCompleteIndexTasks = individualBusinessStatuses.stream()
-            .filter(task->  COMPLETE.equals(task.getBusinessStatus()))
-            .filter(task -> INDEX_CASE_MEMBER.equals(task.getCode()))
-            .collect(Collectors.groupingBy(IndividualTask::getCode, toList()));
-
-        Map<String, List<IndividualTask>> individualCompleteRCDTasks = individualBusinessStatuses.stream()
-            .filter(task->  COMPLETE.equals(task.getBusinessStatus()))
-            .filter(task -> RCD_MEMBER.equals(task.getCode()))
-            .collect(Collectors.groupingBy(IndividualTask::getCode, toList()));
-
-        Map<String, List<IndividualTask>> individualIncompleteIndexTasks = individualBusinessStatuses.stream()
-            .filter(task->  NOT_VISITED.equals(task.getBusinessStatus()))
-            .filter(task -> INDEX_CASE_MEMBER.equals(task.getCode()))
-            .collect(Collectors.groupingBy(IndividualTask::getCode, toList()));
-
-        Map<String, List<IndividualTask>> individualIncompleteRCDTasks = individualBusinessStatuses.stream()
-            .filter(task->  NOT_VISITED.equals(task.getBusinessStatus()))
-            .filter(task -> RCD_MEMBER.equals(task.getCode()))
-            .collect(Collectors.groupingBy(IndividualTask::getCode, toList()));
-
-        InterventionAdditionalDetailsRepository interventionAdditionalDetailsRepository = RevealApplication.getInstance().getContext().getInterventionAdditionalDetailsRepository();
-        int rdt = 0;
-        try {
-            rdt = interventionAdditionalDetailsRepository.getSumPerFieldCode("rdt"
-                , PreferencesUtil.getInstance().getCurrentPlanId()
-                , PreferencesUtil.getInstance().getCurrentOperationalAreaId());
-
-        } catch (Exception e) {
-            Timber.tag("Reveal Exception").w(e.toString());
-        }
-
-        int consent = 0;
-        try {
-            consent = interventionAdditionalDetailsRepository.getSumPerFieldCode("consent"
-                , PreferencesUtil.getInstance().getCurrentPlanId()
-                , PreferencesUtil.getInstance().getCurrentOperationalAreaId());
-
-        } catch (Exception e) {
-            Timber.tag("Reveal Exception").w(e.toString());
-        }
-
-        int passive = 0;
-        try {
-            passive = interventionAdditionalDetailsRepository.getSumPerFieldCode(PASSIVE_CASE_DETECTION_EVENT
-                , PreferencesUtil.getInstance().getCurrentPlanId()
-                , PreferencesUtil.getInstance().getCurrentOperationalAreaId());
-
-        } catch (Exception e) {
-            Timber.tag("Reveal Exception").w(e.toString());
-        }
-
-        int totalRcdMemberTasks = individualTotalRCDTasks.containsKey(RCD_MEMBER) ? Objects.requireNonNull(individualTotalRCDTasks.get(RCD_MEMBER)).size() : 0;
-        int totalIndexMemberTasks = individualTotalIndexTasks.containsKey(INDEX_CASE_MEMBER) ? Objects.requireNonNull(individualTotalIndexTasks.get(INDEX_CASE_MEMBER)).size() : 0;
-
-        int totalCompleteRcdMemberTasks = individualCompleteRCDTasks.containsKey(RCD_MEMBER) ? Objects.requireNonNull(individualCompleteRCDTasks.get(RCD_MEMBER)).size() : 0;
-        int totalCompleteIndexMemberTasks = individualCompleteIndexTasks.containsKey(INDEX_CASE_MEMBER) ? Objects.requireNonNull(individualCompleteIndexTasks.get(INDEX_CASE_MEMBER)).size() : 0;
-
-        int totalIncompleteRcdMemberTasks = individualIncompleteRCDTasks.containsKey(RCD_MEMBER) ? Objects.requireNonNull(individualIncompleteRCDTasks.get(RCD_MEMBER)).size() : 0;
-        int totalIncompleteIndexMemberTasks = individualIncompleteIndexTasks.containsKey(INDEX_CASE_MEMBER) ? Objects.requireNonNull(individualIncompleteIndexTasks.get(INDEX_CASE_MEMBER)).size() : 0;
-
-        int indexMemberCoverage = totalIndexMemberTasks > 0 ? (int)(((double)totalCompleteIndexMemberTasks / (double)totalIndexMemberTasks * 100)): 0;
-        int rcdMemberCoverage = totalRcdMemberTasks > 0 ? (int)((double)consent / (double)totalRcdMemberTasks *100): 0;
-        int positiveMalariaCoverage = totalRcdMemberTasks > 0?(int)((double)rdt/(double)totalRcdMemberTasks *100):0;
-
-        int totalToBeTested = totalIncompleteRcdMemberTasks;
-
-
-        int totalCaseConfirmed = totalIndexMemberTasks + passive;
-        int passiveIndexCaseDetection = totalCaseConfirmed > 0 ? (int)((double)totalIndexMemberTasks / (double)totalCaseConfirmed * 100) :0;
-
-        IndicatorDetails indicatorDetails = IndicatorDetails.builder()
-                .totalRcdMemberTasks(totalRcdMemberTasks)
-                .totalIndexMemberTasks(totalIndexMemberTasks)
-                .totalCompleteRcdMemberTasks(totalCompleteRcdMemberTasks)
-                .totalCompleteIndexMemberTasks(totalCompleteIndexMemberTasks)
-                .totalUnVisitRcdMembers(totalIncompleteRcdMemberTasks)
-                .totalUnVisitIndexMembers(totalIncompleteIndexMemberTasks)
-            .totalToBeTested(totalToBeTested)
-                .totalPassiveICC(passive)
-                .totalRcdConsent(consent)
-                .indexMemberCoverage(indexMemberCoverage)
-                .rcdMemberCoverage(rcdMemberCoverage)
-                .rcdPositiveMalariaMemberCoverage(positiveMalariaCoverage)
-            .passiveIndexCaseDetection(passiveIndexCaseDetection)
-                .rdtCount(rdt)
-                .build();
         return indicatorDetails;
     }
 

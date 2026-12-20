@@ -23,7 +23,6 @@ import org.smartregister.reveal.util.AppExecutors;
 import org.smartregister.reveal.util.PreferencesUtil;
 import org.smartregister.reveal.util.Utils;
 import org.smartregister.sync.helper.DataIntentServiceHelper;
-import org.smartregister.sync.helper.HdssServiceHelper;
 import org.smartregister.sync.helper.LocationServiceHelper;
 import org.smartregister.sync.helper.PlanIntentServiceHelper;
 import org.smartregister.sync.helper.TaskServiceHelper;
@@ -142,6 +141,15 @@ public class LocationTaskIntentService extends IntentService {
         taskRepository.updateTaskStructureIdFromStructure(syncedStructures);
         taskRepository.updateTaskStructureIdsFromExistingStructures();
         taskRepository.updateTaskStructureIdsFromExistingClients(FAMILY_MEMBER);
+
+        // ActivityProgress is derived from the tasks pulled above: recompute, push and pull it in
+        // every pass. A failure here must not fail the sync.
+        Timber.tag(TaskServiceHelper.SYNC_TAG).i("doSync: step 5 activity progress");
+        try {
+            ActivityProgressSyncHelper.getInstance().sync();
+        } catch (Exception e) {
+            Timber.tag("Reveal Exception").w(e, "Activity progress sync failed");
+        }
 
         if (hasChangesInCurrentOperationalArea(syncedStructures, synchedTasks)) {
             Intent intent = new Intent(STRUCTURE_TASK_SYNCED);

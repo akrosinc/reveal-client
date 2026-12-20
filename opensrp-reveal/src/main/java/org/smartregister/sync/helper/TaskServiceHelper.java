@@ -51,7 +51,6 @@ import org.smartregister.CoreLibrary;
 import org.smartregister.commonregistry.CommonPersonObject;
 import org.smartregister.commonregistry.CommonRepository;
 import org.smartregister.domain.Geometry;
-import org.smartregister.domain.HdssIndividual;
 import org.smartregister.domain.Location;
 import org.smartregister.domain.Response;
 import org.smartregister.domain.SyncEntity;
@@ -61,7 +60,6 @@ import org.smartregister.domain.TaskUpdate;
 import org.smartregister.exception.NoHttpResponseException;
 import org.smartregister.repository.AllSharedPreferences;
 import org.smartregister.repository.BaseRepository;
-import org.smartregister.repository.HdssRepository;
 import org.smartregister.repository.StructureRepository;
 import org.smartregister.repository.TaskRepository;
 import org.smartregister.reveal.application.RevealApplication;
@@ -72,7 +70,6 @@ import org.smartregister.reveal.model.PersonRequest;
 import org.smartregister.reveal.repository.ActivityProgressRepository;
 import org.smartregister.reveal.util.FamilyConstants.TABLE_NAME;
 import org.smartregister.reveal.util.FirebaseLogger;
-import org.smartregister.reveal.util.PreferencesUtil;
 import org.smartregister.service.HTTPAgent;
 import org.smartregister.util.DateTimeTypeConverter;
 import org.smartregister.util.LocalDateTypeConverter;
@@ -112,7 +109,6 @@ public class TaskServiceHelper extends BaseHelper {
 
     final private StructureRepository structureRepository;
 
-    final private HdssRepository hdssRepository;
 
     /**
      * If set to false tasks will sync by owner otherwise defaults to sync by group identifier
@@ -145,7 +141,6 @@ public class TaskServiceHelper extends BaseHelper {
         team = allSharedPreferences.fetchDefaultTeam(providerId);
         this.taskServiceProcessor = TaskServiceProcessor.getInstance();
         this.structureRepository = RevealApplication.getInstance().getStructureRepository();
-        this.hdssRepository = RevealApplication.getInstance().getHdssRepository();
     }
 
     /** Logcat tag for the task pull and push (filter on it to follow a task sync). */
@@ -369,11 +364,7 @@ public class TaskServiceHelper extends BaseHelper {
                     task.getIdentifier(), task.getCode(), task.getStatus(), task.getForEntity(),
                     task.getStructureId(), task.getPlanIdentifier(), task.getFocus());
         }
-        if (PreferencesUtil.getInstance().isGdrsPlan().equals("TRUE")){
-            appendCreatedHdssPersonDataToRequest(tasks);
-        } else {
-            appendCreatedPersonDataToRequest(tasks);
-        }
+        appendCreatedPersonDataToRequest(tasks);
         appendCreatedLocationDataToRequest(tasks);
         if (!tasks.isEmpty()) {
             startTaskTrace(PUSH, tasks.size());
@@ -471,56 +462,6 @@ public class TaskServiceHelper extends BaseHelper {
             personTasks.forEach(task -> task.setPersonRequest(personRequest));
         });
     }
-
-  private void appendCreatedHdssPersonDataToRequest(final List<Task> tasks) {
-    tasks.forEach(
-        task -> {
-          try {
-            HdssIndividual individualsByHdssId =
-                hdssRepository.getIndividualsByHdssId(task.getForEntity());
-            if (individualsByHdssId != null) {
-              PersonName personName =
-                  PersonName.builder()
-                      .use("OFFICIAL")
-                      .text(individualsByHdssId.getIndividualId())
-                      .family(individualsByHdssId.getIndividualId())
-                      .given(individualsByHdssId.getIndividualId())
-                      .prefix(individualsByHdssId.getIndividualId())
-                      .suffix(individualsByHdssId.getIndividualId())
-                      .build();
-
-              LocalDate dob = null;
-              try {
-                dob =
-                    LocalDate.parse(
-                        individualsByHdssId.getDob(), DateTimeFormatter.ofPattern("yyyy-MM-dd"));
-              } catch (DateTimeParseException ep) {
-                try {
-                  dob =
-                      LocalDate.parse(
-                          individualsByHdssId.getDob(), DateTimeFormatter.ofPattern("dd-MM-yyyy"));
-                } catch (DateTimeParseException ep2) {
-                  Timber.tag("Reveal Exception")
-                      .e(
-                          "Cannot parse created persons dob %s",
-                          individualsByHdssId.getIndividualId());
-                }
-              }
-
-              PersonRequest personRequest =
-                  PersonRequest.builder()
-                      .identifier(UUID.fromString(individualsByHdssId.getIdentifier()))
-                      .name(personName)
-                      .gender(individualsByHdssId.getGender().toUpperCase())
-                      .birthDate(dob)
-                      .build();
-              task.setPersonRequest(personRequest);
-            }
-          } catch (IllegalArgumentException w) {
-            Timber.tag("Reveal Exception").e(w, "Error");
-          }
-        });
-  }
 
     private HTTPAgent getHttpAgent() {
         return CoreLibrary.getInstance().context().getHttpAgent();

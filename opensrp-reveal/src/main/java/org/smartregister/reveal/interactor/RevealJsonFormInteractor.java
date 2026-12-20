@@ -8,7 +8,6 @@ import static com.vijay.jsonwizard.constants.JsonFormConstants.NATIVE_RADIO_BUTT
 import static com.vijay.jsonwizard.constants.JsonFormConstants.REPEATING_GROUP;
 import static com.vijay.jsonwizard.constants.JsonFormConstants.TOASTER_NOTES;
 
-import static org.smartregister.reveal.searchbox.HdssSearchBoxFactory.REVEAL_SEARCH_BOX;
 import static org.smartregister.reveal.widget.HierarchyHttpDataRetrieverFactory.HIERARCHY_HTTP_DATA_RETRIEVER;
 import static org.smartregister.reveal.widget.StructurePickerFactory.STRUCTURE_PICKER_FACTORY;
 import static org.smartregister.reveal.widget.StructurePickerFactoryExtended.STRUCTURE_PICKER_FACTORY_EXTENDED;
@@ -17,7 +16,6 @@ import androidx.annotation.NonNull;
 
 import com.vijay.jsonwizard.interactors.JsonFormInteractor;
 
-import org.smartregister.reveal.searchbox.HdssSearchBoxFactory;
 import org.smartregister.reveal.util.Country;
 import org.smartregister.reveal.util.PreferencesUtil;
 import org.smartregister.reveal.util.Utils;
@@ -69,7 +67,6 @@ public class RevealJsonFormInteractor extends JsonFormInteractor {
         if(Utils.isCountryBuild(Country.NIGERIA)){
             map.put(BARCODE, new RevealBarcodeFactory());
         }
-        map.put(REVEAL_SEARCH_BOX,new HdssSearchBoxFactory());
         map.put(STRUCTURE_PICKER_FACTORY,new StructurePickerFactory());
         map.put(STRUCTURE_PICKER_FACTORY_EXTENDED,new StructurePickerFactoryExtended(false));
         map.put(HIERARCHY_HTTP_DATA_RETRIEVER,new HierarchyHttpDataRetrieverFactory());

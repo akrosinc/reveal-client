@@ -106,7 +106,7 @@ public interface Constants {
 
      public static int SMC_DISPENSE_MIN_MONTHS = 3;
 
-     public static int SYNC_ENTITY_COUNT = 4;
+     public static int SYNC_ENTITY_COUNT = 5;
 
 
     public static class CONFIGURATION {
@@ -197,8 +197,6 @@ public interface Constants {
 
         public static String SELECTED_COMPOUND_ID = "SELECTED_COMPOUND_ID";
         public static String SELECTED_HOUSEHOLD_ID = "SELECTED_HOUSEHOLD_ID";
-        public static String HDSS_MAX_SERVER_VERSION = "HDSS_MAX_SERVER_VERSION";
-        public static String HDSS_MAX_SYNCED_SERVER_VERSION = "HDSS_MAX_SYNCED_SERVER_VERSION";
 
     }
 

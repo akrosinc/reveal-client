@@ -105,12 +105,6 @@ import org.smartregister.commonregistry.CommonPersonObjectClient;
 import org.smartregister.commonregistry.CommonRepository;
 import org.smartregister.cursoradapter.SmartRegisterQueryBuilder;
 import org.smartregister.domain.Client;
-import org.smartregister.domain.HdssCompound;
-import org.smartregister.domain.HdssCompoundHousehold;
-import org.smartregister.domain.HdssHousehold;
-import org.smartregister.domain.HdssHouseholdIndividual;
-import org.smartregister.domain.HdssHouseholdStructure;
-import org.smartregister.domain.HdssIndividual;
 import org.smartregister.domain.Location;
 import org.smartregister.domain.LocationProperty;
 import org.smartregister.domain.Obs;
@@ -120,7 +114,6 @@ import org.smartregister.family.util.Constants.INTENT_KEY;
 import org.smartregister.repository.AllSharedPreferences;
 import org.smartregister.repository.BaseRepository;
 import org.smartregister.repository.EventClientRepository;
-import org.smartregister.repository.HdssRepository;
 import org.smartregister.repository.InterventionAdditionalDetailsRepository;
 import org.smartregister.repository.StructureRepository;
 import org.smartregister.repository.TaskRepository;
@@ -132,7 +125,6 @@ import org.smartregister.reveal.contract.BaseContract.BasePresenter;
 import org.smartregister.reveal.contract.StructureTasksContract;
 import org.smartregister.reveal.model.TaskDetails;
 import org.smartregister.reveal.sync.RevealClientProcessor;
-import org.smartregister.reveal.test.GDRSActivity;
 import org.smartregister.reveal.util.AppExecutors;
 import org.smartregister.reveal.util.Constants;
 import org.smartregister.reveal.util.Constants.BusinessStatus;
@@ -191,7 +183,6 @@ public class BaseInteractor implements BaseContract.BaseInteractor {
 
   protected RevealClientProcessor clientProcessor;
 
-  private HdssRepository hdssRepository;
 
   private TaskUtils taskUtils;
 
@@ -213,7 +204,6 @@ public class BaseInteractor implements BaseContract.BaseInteractor {
     taskUtils = TaskUtils.getInstance();
     database = revealApplication.getRepository().getReadableDatabase();
     prefsUtil = PreferencesUtil.getInstance();
-    hdssRepository = RevealApplication.getInstance().getHdssRepository();
   }
 
   @VisibleForTesting
@@ -246,13 +236,6 @@ public class BaseInteractor implements BaseContract.BaseInteractor {
 
         case EventType.MDA_ADHERENCE:
           saveMemberForm(jsonForm, encounterType, BLOOD_SCREENING);
-          break;
-
-        case EventType.GDRS_CREATE_INDEX_CASE:
-          saveIndexCase(jsonForm, encounterType);
-          break;
-        case EventType.GDRS_CREATE_INDEX_CASE_WITHOUT_HOUSEHOLD:
-          saveIndexCaseForHousehold(jsonForm, encounterType);
           break;
 
         case CASE_CONFIRMATION_EVENT:
@@ -975,331 +958,6 @@ private void saveRegisterStructureForm(JSONObject jsonForm) {
     appExecutors.diskIO().execute(runnable);
   }
 
-  private void saveIndexCase(JSONObject jsonForm, String eventType) {
-    Runnable runnable =
-        new Runnable() {
-          @Override
-          public void run() {
-            try {
-
-              Timber.tag("WriteValue").i("BaseInteractor createIndexCase jsonForm %s", jsonForm);
-
-              org.smartregister.domain.Event event = saveEvent(jsonForm, eventType, STRUCTURE);
-
-              String structureId = event.findObs(null, false, "structure").getValue().toString();
-
-              Timber.tag("WriteValue")
-                  .i("BaseInteractor createIndexCase structureId %s", structureId);
-
-              Context applicationContext = revealApplication.getApplicationContext();
-
-              if (structureId != null) {
-
-                JSONArray fields = JsonFormUtils.fields(jsonForm);
-                JSONObject individualIdObj =
-                    JsonFormUtils.getFieldJSONObject(fields, "individual_capture");
-
-                JSONObject genderObj = JsonFormUtils.getFieldJSONObject(fields, "gender_capture");
-                JSONObject dobObj =
-                    JsonFormUtils.getFieldJSONObject(fields, "date_of_birth_capture");
-                JSONObject nameObj = JsonFormUtils.getFieldJSONObject(fields, "name_capture");
-
-                int maxServerVersion = hdssRepository.getMaxServerVersion();
-                maxServerVersion++;
-
-                JSONObject capturedCompound =
-                    JsonFormUtils.getFieldJSONObject(fields, "compound_capture");
-                JSONObject capturedHousehold =
-                    JsonFormUtils.getFieldJSONObject(fields, "household_capture");
-
-                String compound = null;
-                if (capturedCompound != null) {
-                  compound = capturedCompound.optString("value");
-
-                  HdssCompound hdssCompound =
-                      HdssCompound.builder()
-                          .compoundId(compound)
-                          .serverVersion(maxServerVersion)
-                          .build();
-
-                  hdssRepository.addOrUpdateCompounds(List.of(hdssCompound));
-                }
-                String household = null;
-                if (capturedHousehold != null) {
-                  household = capturedHousehold.optString("value");
-                  HdssHousehold hdssHousehold =
-                      HdssHousehold.builder()
-                          .householdId(household)
-                          .serverVersion(maxServerVersion)
-                          .build();
-
-                  hdssRepository.addOrUpdateHousehold(List.of(hdssHousehold));
-
-                  HdssHouseholdStructure householdStructure =
-                      HdssHouseholdStructure.builder()
-                          .structureId(structureId)
-                          .householdId(household)
-                          .build();
-                  hdssRepository.addOrUpdateHouseholdStructure(List.of(householdStructure));
-                }
-
-                if (household != null && compound != null) {
-                  household = capturedHousehold.optString("value");
-                  HdssCompoundHousehold hdssCompoundHousehold =
-                      HdssCompoundHousehold.builder()
-                          .householdId(household)
-                          .compoundId(compound)
-                          .serverVersion(maxServerVersion)
-                          .build();
-
-                  hdssRepository.addOrUpdateCompoundHouseholds(List.of(hdssCompoundHousehold));
-                }
-
-                String individualId = null;
-                if (individualIdObj != null) {
-                  individualId = individualIdObj.optString("value");
-                }
-
-                String gender = null;
-                if (genderObj != null) {
-                  gender = genderObj.optString("value");
-                }
-
-                String dob = null;
-                if (dobObj != null) {
-                  dob = dobObj.optString("value");
-                }
-                String name = null;
-                if (nameObj != null) {
-                  name = nameObj.optString("value");
-                }
-
-                HdssIndividual individualByIndividualId =
-                    hdssRepository.getIndividualByIndividualId(individualId);
-
-                HdssIndividual hdssIndividual = null;
-                if (individualByIndividualId == null) {
-                  hdssIndividual =
-                      new HdssIndividual(
-                          UUID.randomUUID().toString(),
-                          individualId,
-                          dob,
-                          gender,
-                          name,
-                          maxServerVersion,
-                          null,
-                          null,
-                          null,
-                          PreferencesUtil.getInstance().getCurrentOperationalArea());
-                  hdssRepository.addOrUpdateIndividual(List.of(hdssIndividual));
-                } else {
-                  hdssIndividual = individualByIndividualId;
-                }
-                hdssRepository.addOrUpdateIndividual(List.of(hdssIndividual));
-
-                if (household != null && individualId != null) {
-                  HdssHouseholdIndividual hdssHouseholdIndividual =
-                      HdssHouseholdIndividual.builder()
-                          .householdId(household)
-                          .individualId(individualId)
-                          .build();
-                  hdssRepository.addOrUpdateHouseholdIndividual(List.of(hdssHouseholdIndividual));
-                }
-
-                Timber.tag("WriteValue")
-                    .i("BaseInteractor createIndexCase individual %s", individualId);
-
-                Task indexCaseMemberTask =
-                    taskUtils.generateTaskWithGroupName(
-                        applicationContext,
-                        hdssIndividual.getIdentifier(),
-                        structureId,
-                        NOT_VISITED,
-                        INDEX_CASE_MEMBER,
-                        R.string.index_case,
-                        PreferencesUtil.getInstance().getCurrentOperationalArea());
-
-                Task indexCaseTask =
-                    taskUtils.generateTask(
-                        applicationContext,
-                        structureId,
-                        structureId,
-                        INDEX_CASE_NOT_VISITED,
-                        INDEX_CASE,
-                        R.string.index_case);
-
-                Timber.tag("WriteValue")
-                    .i(
-                        "BaseInteractor createIndexCase indexCaseMemberTask %s",
-                        indexCaseMemberTask);
-
-                appExecutors
-                    .mainThread()
-                    .execute(
-                        () -> {
-                          Timber.tag("WriteValue")
-                              .d(
-                                  "BaseInteractor createIndexCase structureId=%s, identifier=%s, status=%s, businessStatus=%s",
-                                  indexCaseTask.getStructureId(),
-                                  indexCaseTask.getIdentifier(),
-                                  indexCaseTask.getStatus(),
-                                  indexCaseTask.getBusinessStatus());
-                          presenterCallBack.onFormSaved(
-                              indexCaseTask.getStructureId(),
-                              indexCaseTask.getIdentifier(),
-                              indexCaseTask.getStatus(),
-                              indexCaseTask.getBusinessStatus(),
-                              INDEX_CASE);
-                        });
-              }
-            } catch (Exception e) {
-              Timber.tag("Reveal Exception").w("Error saving member event form");
-            }
-          }
-        };
-    appExecutors.diskIO().execute(runnable);
-  }
-
-  private void saveIndexCaseForHousehold(JSONObject jsonForm, String eventType) {
-    Runnable runnable =
-        new Runnable() {
-          @Override
-          public void run() {
-            try {
-
-              org.smartregister.domain.Event event = saveEvent(jsonForm, eventType, STRUCTURE);
-              String structureId = event.findObs(null, false, "structure").getValue().toString();
-
-
-              Context applicationContext = revealApplication.getApplicationContext();
-
-              if (structureId != null) {
-
-                JSONArray fields = JsonFormUtils.fields(jsonForm);
-                JSONObject individualIdObj =
-                    JsonFormUtils.getFieldJSONObject(fields, "individual_capture");
-                JSONObject genderObj = JsonFormUtils.getFieldJSONObject(fields, "gender_capture");
-                JSONObject dobObj =
-                    JsonFormUtils.getFieldJSONObject(fields, "date_of_birth_capture");
-                JSONObject nameObj = JsonFormUtils.getFieldJSONObject(fields, "name_capture");
-                JSONObject householdIdObj = JsonFormUtils.getFieldJSONObject(fields, HOUSEHOLD_ID);
-
-                int maxServerVersion = hdssRepository.getMaxServerVersion();
-                maxServerVersion++;
-
-                String household = null;
-                if (householdIdObj != null) {
-                  household = householdIdObj.optString("value");
-                }
-
-                String individualId = null;
-                if (individualIdObj != null) {
-                  individualId = individualIdObj.optString("value");
-                }
-
-                String gender = null;
-                if (genderObj != null) {
-                  gender = genderObj.optString("value");
-                }
-
-                String dob = null;
-                if (dobObj != null) {
-                  dob = dobObj.optString("value");
-                }
-                String name = null;
-                if (nameObj != null) {
-                  name = nameObj.optString("value");
-                }
-
-                HdssIndividual individualByIndividualId =
-                    hdssRepository.getIndividualByIndividualId(individualId);
-
-                HdssIndividual hdssIndividual = null;
-                if (individualByIndividualId == null) {
-                  hdssIndividual =
-                      new HdssIndividual(
-                          UUID.randomUUID().toString(),
-                          individualId,
-                          dob,
-                          gender,
-                          name,
-                          maxServerVersion,
-                          null,
-                          null,
-                          null,
-                          PreferencesUtil.getInstance().getCurrentOperationalArea());
-                  hdssRepository.addOrUpdateIndividual(List.of(hdssIndividual));
-                } else {
-                  hdssIndividual = individualByIndividualId;
-                }
-
-
-                if (household != null && individualId != null) {
-                  HdssHouseholdIndividual hdssHouseholdIndividual =
-                      HdssHouseholdIndividual.builder()
-                          .householdId(household)
-                          .individualId(individualId)
-                          .build();
-                  hdssRepository.addOrUpdateHouseholdIndividual(List.of(hdssHouseholdIndividual));
-                }
-
-                Timber.tag("WriteValue")
-                    .i("BaseInteractor saveIndexCaseForHousehold individual %s", individualId);
-
-                Timber.tag("WriteValue")
-                    .i("BaseInteractor saveIndexCaseForHousehold household %s", household);
-
-                Task indexCaseMemberTask =
-                    taskUtils.generateTaskWithGroupName(
-                        applicationContext,
-                        hdssIndividual.getIdentifier(),
-                        structureId,
-                        NOT_VISITED,
-                        INDEX_CASE_MEMBER,
-                        R.string.index_case,
-                        PreferencesUtil.getInstance().getCurrentOperationalArea());
-
-                Task indexCaseTask =
-                    taskUtils.generateTask(
-                        applicationContext,
-                        structureId,
-                        structureId,
-                        INDEX_CASE_NOT_VISITED,
-                        INDEX_CASE,
-                        R.string.index_case);
-
-                Timber.tag("WriteValue")
-                    .i(
-                        "BaseInteractor saveIndexCaseForHousehold indexCaseMemberTask %s",
-                        indexCaseMemberTask);
-
-                appExecutors
-                    .mainThread()
-                    .execute(
-                        () -> {
-                          Timber.tag("WriteValue")
-                              .d(
-                                  "BaseInteractor saveIndexCaseForHousehold structureId=%s, identifier=%s, status=%s, businessStatus=%s",
-                                  indexCaseTask.getStructureId(),
-                                  indexCaseTask.getIdentifier(),
-                                  indexCaseTask.getStatus(),
-                                  indexCaseTask.getBusinessStatus());
-                          presenterCallBack.onFormSaved(
-                              indexCaseTask.getStructureId(),
-                              indexCaseTask.getIdentifier(),
-                              indexCaseTask.getStatus(),
-                              indexCaseTask.getBusinessStatus(),
-                              INDEX_CASE);
-                        });
-              }
-            } catch (Exception e) {
-              Timber.tag("Reveal Exception").w("Error saving member event form");
-            }
-          }
-        };
-    appExecutors.diskIO().execute(runnable);
-  }
-
   private void saveCaseConfirmation(JSONObject jsonForm, String eventType) {
     appExecutors
         .diskIO()
@@ -1367,16 +1025,6 @@ private void saveRegisterStructureForm(JSONObject jsonForm) {
   }
 
 
-
-  public void startGDRSActivity(Context context, TaskDetails details) {
-    Intent intent = new Intent(context, GDRSActivity.class);
-    intent.putExtra(Properties.LOCATION_UUID, details.getStructureId());
-    intent.putExtra(Properties.TASK_IDENTIFIER, details.getTaskId());
-    intent.putExtra(Properties.TASK_BUSINESS_STATUS, details.getBusinessStatus());
-    intent.putExtra(Properties.TASK_CODE, details.getTaskCode());
-
-    context.startActivity(intent);
-  }
 
   public SQLiteDatabase getDatabase() {
     return database;

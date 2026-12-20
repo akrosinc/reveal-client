@@ -625,10 +625,8 @@ public static void forceRestartSync() {
         return context.getString(R.string.structures);
       case TASKS:
         return context.getString(R.string.tasks_text);
-      case HDSS:
-      case HDSS_OFFLINE:
-      case HDSS_FILE:
-        return context.getString(R.string.hdss);
+      case ACTIVITY_PROGRESS:
+        return context.getString(R.string.activity_progress_sync_entity);
       default:
         throw new IllegalStateException("Invalid Sync Entity");
     }

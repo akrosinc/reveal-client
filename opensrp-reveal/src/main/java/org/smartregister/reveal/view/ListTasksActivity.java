@@ -146,7 +146,6 @@ import org.smartregister.reveal.model.TaskFilterParams;
 import org.smartregister.reveal.presenter.ListTaskPresenter;
 import org.smartregister.reveal.repository.RevealMappingHelper;
 import org.smartregister.reveal.template.FormRecyclerFormActivity;
-import org.smartregister.reveal.test.GDRSActivity;
 import org.smartregister.reveal.util.AlertDialogUtils;
 import org.smartregister.reveal.util.CardDetailsUtil;
 import org.smartregister.reveal.util.Constants.Action;
@@ -879,19 +878,6 @@ public void positionMyLocationAndLayerSwitcher() {
 
 
     @Override
-    public void openRCD() {
-        clearSelectedFeature();
-        Intent intent = new Intent(this, GDRSActivity.class);
-        Feature feature = listTaskPresenter.getSelectedFeature();
-
-        intent.putExtra(Properties.LOCATION_UUID, feature.id());
-        intent.putExtra(Properties.TASK_IDENTIFIER, feature.getStringProperty(Properties.TASK_IDENTIFIER));
-        intent.putExtra(Properties.TASK_BUSINESS_STATUS, feature.getStringProperty(Properties.TASK_BUSINESS_STATUS));
-        intent.putExtra(Properties.TASK_CODE, feature.getStringProperty(Properties.TASK_CODE));
-        startActivity(intent);
-    }
-
-    @Override
     public void openFormByTemplate(String formTemplate){
         Timber.tag("TestFrag").i("ListTaskActivity openFormByTemplate feature clicked");
         openTemplate();
@@ -901,33 +887,6 @@ public void positionMyLocationAndLayerSwitcher() {
     public void openFormByJson(String formTemplate){
         Timber.tag("TestFrag").i("ListTaskActivity openFormByJson feature clicked");
         openFormJson();
-    }
-
-    /**
-     * Opens {@link org.smartregister.reveal.template.GDRSFormRecyclerActivity} for the
-     * selected feature — the template-based replacement for {@link #openRCD()}.
-     *
-     * <p>The parent form name is resolved from the task code so the correct
-     * JSON form is embedded at the top of the template screen.
-     */
-    public void openGDRSTemplate() {
-        clearSelectedFeature();
-        Feature feature = listTaskPresenter.getSelectedFeature();
-
-        Intent intent = new Intent(this,
-                org.smartregister.reveal.template.GDRSFormRecyclerActivity.class);
-        intent.putExtra(
-                org.smartregister.reveal.template.GDRSFormRecyclerActivity.EXTRA_PARENT_FORM_NAME,
-//            feature.getStringProperty(Properties.FORM_FOR_TASK));
-            "gdrs_index_case.json");
-        intent.putExtra(Properties.LOCATION_UUID,
-                feature.id());
-        intent.putExtra(Properties.TASK_IDENTIFIER,
-                feature.getStringProperty(Properties.TASK_IDENTIFIER));
-        intent.putExtra(Properties.TASK_CODE,
-                feature.getStringProperty(Properties.TASK_CODE));
-
-        startActivity(intent);
     }
 
     public void openTemplate() {
@@ -1786,36 +1745,13 @@ public void focusOnUserLocation(boolean focusOnUserLocation) {
             } else {
                 PreferencesUtil.getInstance().setAllEventsSynced(false);
             }
-        } else if(syncProgress.getSyncEntity().equals(SyncEntity.HDSS)
-            || syncProgress.getSyncEntity().equals(SyncEntity.HDSS_OFFLINE)
-            || syncProgress.getSyncEntity().equals(SyncEntity.HDSS_FILE)){
-            ProgressBar syncProgressBar = findViewById(R.id.hdss_sync_progress_bar);
-            TextView syncProgressBarLabel = findViewById(R.id.hdss_sync_progress_bar_label);
-
-            String prefix = "";
-            switch (syncProgress.getSyncEntity()){
-                case HDSS:
-                    prefix = "";
-                    break;
-                case HDSS_OFFLINE:
-                    prefix = "Processing Data Offline: ";
-                    break;
-                case HDSS_FILE:
-                    prefix = "Fetching Bulk Data: ";
-                    break;
-                default:
-                    prefix = "";
-            }
-            String labelText =
-                prefix.concat(String.format(getResources().getString(R.string.progressBarLabel), entity, progress));
-
+        } else if (syncProgress.getSyncEntity().equals(SyncEntity.ACTIVITY_PROGRESS)) {
+            ProgressBar syncProgressBar = findViewById(R.id.activity_progress_sync_progress_bar);
+            TextView syncProgressBarLabel = findViewById(R.id.activity_progress_sync_progress_bar_label);
+            String labelText = String.format(getResources().getString(R.string.progressBarLabel), entity, progress);
             syncProgressBar.setProgress(progress);
             syncProgressBarLabel.setText(labelText);
-            if (progress == 100) {
-                PreferencesUtil.getInstance().setAllHdssSynced(true);
-            } else {
-                PreferencesUtil.getInstance().setAllHdssSynced(false);
-            }
+            PreferencesUtil.getInstance().setAllActivityProgressSynced(progress == 100);
         }
 
         int totalSyncProgress = SyncUtils.getTotalSyncProgress();

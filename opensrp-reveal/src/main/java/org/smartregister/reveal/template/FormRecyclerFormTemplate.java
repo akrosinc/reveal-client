@@ -22,7 +22,7 @@
 // *   <li>Commits {@link EmbeddedFormFragment} into {@code R.id.container} and
 // *       {@link TaskRecyclerFragment} into {@code R.id.container_recycler}.</li>
 // *   <li>Exposes abstract hooks so subclasses supply domain logic without any
-// *       coupling to HDSS or other specific repositories.</li>
+// *       coupling to specific repositories.</li>
 // * </ol>
 // *
 // * <h3>Subclass contract</h3>

@@ -164,7 +164,7 @@
             android:layout_weight=".2"
             android:padding="8dp"
           android:textSize="12sp"
-          android:text="HDSS ID:" />
+          android:text="ID:" />
 
         <android.widget.EditText
             android:id="@+id/search_text"

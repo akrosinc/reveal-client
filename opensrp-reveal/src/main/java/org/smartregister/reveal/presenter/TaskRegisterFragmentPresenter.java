@@ -225,12 +225,8 @@ public class TaskRegisterFragmentPresenter extends BaseFormFragmentPresenter imp
         if (details != null) {
             setTaskDetails(details);
             boolean hasSingleGroupedTask = (BEDNET_DISTRIBUTION.equals(details.getTaskCode()) || BLOOD_SCREENING.equals(details.getTaskCode())) && details.getTaskCount() == 1;
-            if (List.of(RCD,INDEX_CASE,SECONDARY_INDEX_CASE).contains(details.getTaskCode())){
-                interactor.startGDRSActivity(this.getView().getContext(),details);
-            } else {
-                getView().showProgressDialog(R.string.opening_form_title, R.string.opening_form_message);
-                interactor.getStructure(details);
-            }
+            getView().showProgressDialog(R.string.opening_form_title, R.string.opening_form_message);
+            interactor.getStructure(details);
         }
     }
 

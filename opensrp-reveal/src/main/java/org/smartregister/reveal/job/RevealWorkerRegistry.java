@@ -42,8 +42,6 @@ public class RevealWorkerRegistry {
                 return RevealSyncSettingsWorker.class;
             case DocumentConfigurationWorker.TAG:
                 return DocumentConfigurationWorker.class;
-            case HdssWorker.TAG:
-                return HdssWorker.class;
             case ImageUploadWorker.TAG:
                 return ImageUploadWorker.class;
             case LocationStructureWorker.TAG:

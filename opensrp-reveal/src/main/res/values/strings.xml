@@ -308,11 +308,9 @@
     <string name="totalStructuresNotEligible">Total Structures Not Eligible</string>
 
 
-    <string name="totalHDSSIndividualsTestedForRACD"> total HDSS individuals tested for RACD</string>
     <string name="totalIndexCasesUnconfirmed">total index cases unconfirmed</string>
     <string name="totalIndexCasesConfirmed">total index cases confirmed</string>
     <string name="totalIndividualsToBeTestedForRACD">total individuals to be tested for RACD</string>
-    <string name="totalHDSSindividualsTestedForRACD">total HDSS individuals tested for RACD</string>
     <string name="totalRACDCasesDetected">total RACD cases detected</string>
     <string name="totalToBeTested"> total individuals to be tested for RACD</string>
     <string name="totalUnVisitRcdStructures">Total Un-visited RCD Structures</string>
@@ -522,7 +520,7 @@
     <string name="and_individuals_complete">And Individuals complete</string>
     <string name="structure_total">Structure: TOTAL</string>
     <string name="structure_total_survey">Total Structures</string>
-    <string name="hdss_structures_visited_survey">HDSS Structures Visited</string>
+    <string name="structures_visited_survey">Structures Visited</string>
     <string name="structures_not_visited_survey">Structures Not Visited</string>
     <string name="structure_visited">Structure: VISITED</string>
     <string name="structure_not_visited">Structure: NOT VISITED</string>
@@ -545,6 +543,8 @@
     <string name="individual_total_treated_3_to_59_mos">Individual: TOTAL TREATED 3-59 MOS</string>
     <string name="sync_started">Sync Started</string>
     <string name="sync_progress">Sync Progress</string>
+    <string name="activity_progress_sync_entity">Activity progress</string>
+    <string name="activity_progress_sync_initial">Syncing Activity progress : 0%</string>
     <string name="device_data_synced">Device data synced</string>
     <string name="device_data_synced_percent">Device data synced (%1$d%%)</string>
     <string name="device_data_not_synced">Device data not synced</string>
@@ -1118,8 +1118,6 @@
     <string name="confirm_secondary">CONFIRM SECONDARY</string>
     <string name="edit_racd">EDIT RACD</string>
     <string name="action_racd">RACD</string>
-    <string name="hdss">Hdss</string>
-    <string name="hdss_offline">Hdss Offline</string>
     <string name="select_structure">Select Structure</string>
     <string name="must_capture_compound_and_household">Must capture compound and household</string>
     <string name="must_capture_compound">Must capture compound</string>

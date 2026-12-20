@@ -11,6 +11,9 @@ import org.json.JSONObject;
 import org.smartregister.AllConstants;
 import org.smartregister.CoreLibrary;
 import org.smartregister.domain.Response;
+import org.smartregister.domain.SyncEntity;
+import org.smartregister.domain.SyncProgress;
+import org.smartregister.sync.helper.BaseHelper;
 import org.smartregister.repository.AllSharedPreferences;
 import org.smartregister.reveal.application.RevealApplication;
 import org.smartregister.reveal.model.ActivityProgress;
@@ -33,7 +36,7 @@ import timber.log.Timber;
  * <p>Scope is resolved server side from the user's plan assignments; the client only sends the
  * plans and a server-version cursor. Race handling between devices is not done (last write wins).</p>
  */
-public class ActivityProgressSyncHelper {
+public class ActivityProgressSyncHelper extends BaseHelper {
 
     private static final String TAG = "ActivityProgress";
 
@@ -59,9 +62,24 @@ public class ActivityProgressSyncHelper {
 
     /** Recompute from tasks, push local changes, then pull server changes. */
     public void sync() {
-        repository().recomputeAll();
-        push();
-        pull();
+        try {
+            broadcastProgress(0);
+            repository().recomputeAll();
+            broadcastProgress(33);
+            push();
+            broadcastProgress(66);
+            pull();
+        } finally {
+            // Always finish at 100 so a failed step cannot leave the overall sync bar stuck.
+            broadcastProgress(100);
+        }
+    }
+
+    private void broadcastProgress(int percentage) {
+        SyncProgress syncProgress = new SyncProgress();
+        syncProgress.setSyncEntity(SyncEntity.ACTIVITY_PROGRESS);
+        syncProgress.setPercentageSynced(percentage);
+        sendSyncProgressBroadcast(syncProgress, CoreLibrary.getInstance().context().applicationContext());
     }
 
     void push() {

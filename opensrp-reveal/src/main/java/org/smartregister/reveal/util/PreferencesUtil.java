@@ -9,7 +9,6 @@ import static org.smartregister.reveal.util.Constants.Preferences.CURRENT_PLAN;
 import static org.smartregister.reveal.util.Constants.Preferences.CURRENT_PLAN_ID;
 import static org.smartregister.reveal.util.Constants.Preferences.CURRENT_PROVINCE;
 import static org.smartregister.reveal.util.Constants.Preferences.FACILITY_LEVEL;
-import static org.smartregister.reveal.util.Constants.Preferences.HDSS_MAX_SERVER_VERSION;
 import static org.smartregister.reveal.util.Constants.Preferences.HIGHEST_LEVEL;
 import static org.smartregister.reveal.util.Constants.Preferences.IS_GDRS_PLAN;
 import static org.smartregister.reveal.util.Constants.Preferences.SELECTED_COMPOUND_ID;
@@ -193,13 +192,15 @@ public class PreferencesUtil {
         return allSharedPreferences.getBooleanPreference(ALL_EVENTS_SYNCED);
     }
 
-    public void setAllHdssSynced(boolean isAllHdssSynced){
-        allSharedPreferences.saveBooleanPreference("all_hdss_synced",isAllHdssSynced);
+    public void setAllActivityProgressSynced(boolean synced){
+        allSharedPreferences.saveBooleanPreference("all_activity_progress_synced",synced);
     }
 
-    public boolean isAllHdssSynced(){
-        return allSharedPreferences.getBooleanPreference("all_hdss_synced");
+    public boolean isAllActivityProgressSynced(){
+        return allSharedPreferences.getBooleanPreference("all_activity_progress_synced");
     }
+
+
 
     public void setAllPlansSynced(boolean isAllPlansSynced){
         allSharedPreferences.saveBooleanPreference(ALL_PLANS_SYNCED,isAllPlansSynced);
@@ -253,45 +254,5 @@ public class PreferencesUtil {
 //    public String getSelectedHouseholdID() {
 //        return allSharedPreferences.getPreference(SELECTED_HOUSEHOLD_ID);
 //    }
-
-    public void setHdssMaxServerVersion(long hdssMaxServerVersion) {
-        allSharedPreferences.setLongPreference(HDSS_MAX_SERVER_VERSION,hdssMaxServerVersion);
-    }
-
-    public long getHdssMaxServerVersion(){
-        return allSharedPreferences.getLongPreference(HDSS_MAX_SERVER_VERSION);
-    }
-
-    public boolean getHdssFileFetched(){
-        return  allSharedPreferences.getBooleanPreference("hdss_file_fetched");
-    }
-
-    public void setHdssFileFetched(boolean fileFetched){
-        allSharedPreferences.saveBooleanPreference("hdss_file_fetched",fileFetched);
-    }
-
-    public boolean getHdssFileProcessed(){
-        return  allSharedPreferences.getBooleanPreference("hdss_file_processed");
-    }
-
-    public void setHdssFileProcessed(boolean fileFetched){
-        allSharedPreferences.saveBooleanPreference("hdss_file_processed",fileFetched);
-    }
-
-    public int getHdssFileProcessingLineNumber(){
-        return  allSharedPreferences.getIntPreference("hdss_line_number");
-    }
-
-    public void setHdssFileProcessingLineNumber(int fileFetched){
-        allSharedPreferences.saveIntPreference("hdss_line_number",fileFetched);
-    }
-
-    public int getHdssFileTotalRecordCount(){
-        return  allSharedPreferences.getIntPreference("hdss_total_record_count");
-    }
-
-    public void setHdssFileTotalRecordCount(int fileFetched){
-        allSharedPreferences.saveIntPreference("hdss_total_record_count",fileFetched);
-    }
 
 }

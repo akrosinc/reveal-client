@@ -27,7 +27,7 @@ import timber.log.Timber;
 
 /**
  * Evaluates the {@link ActivityProgressState} of a location from the number of its tasks per
- * business status, using the rules in the plan's {@code activityProgressConfig} (delivered from
+ * business status, using the rules in the plan's {@code planConfig.activity_progress_config} (delivered from
  * the plan config template). A plan without a config, or whose rules produce no state, uses the
  * built-in default rules (the original Not Started / In Progress / Complete behaviour).
  *
@@ -166,7 +166,9 @@ public final class ActivityProgressEvaluator {
         try {
             PlanDefinition plan = RevealApplication.getInstance().getPlanDefinitionRepository()
                     .findPlanDefinitionById(planId);
-            Map<String, Object> raw = plan == null ? null : plan.getActivityProgressConfig();
+            Object section = plan == null ? null
+                    : plan.getPlanConfigSection(PlanDefinition.ACTIVITY_PROGRESS_CONFIG);
+            Map<?, ?> raw = section instanceof Map ? (Map<?, ?>) section : null;
             if (raw == null || raw.isEmpty()) {
                 return DEFAULT_RULES;
             }

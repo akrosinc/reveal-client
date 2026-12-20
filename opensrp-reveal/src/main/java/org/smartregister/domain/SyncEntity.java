@@ -2,8 +2,8 @@ package org.smartregister.domain;
 
 
 public enum SyncEntity {
-    TASKS("Tasks"), EVENTS("Events"), LOCATIONS("Locations"),HDSS("hdss"),
-    STRUCTURES("structures"), PLANS("Plans"),HDSS_OFFLINE("hdss offline"),HDSS_FILE("hdss file");
+    TASKS("Tasks"), EVENTS("Events"), LOCATIONS("Locations"),
+    STRUCTURES("structures"), PLANS("Plans"), ACTIVITY_PROGRESS("activity progress");
     private String value;
 
     SyncEntity(String value) {

@@ -47,7 +47,6 @@ import static org.smartregister.reveal.util.Constants.Intervention.LARVAL_DIPPIN
 import static org.smartregister.reveal.util.Constants.Intervention.MOSQUITO_COLLECTION;
 import static org.smartregister.reveal.util.Constants.Intervention.PAOT;
 import static org.smartregister.reveal.util.Constants.Intervention.REGISTER_FAMILY;
-import static org.smartregister.reveal.util.Constants.Preferences.IS_GDRS_PLAN;
 import static org.smartregister.reveal.util.Constants.Properties.TASK_CODE;
 import static org.smartregister.reveal.util.Constants.Properties.TASK_IDENTIFIER;
 import static org.smartregister.reveal.util.Constants.Tables.IRS_VERIFICATION_TABLE;
@@ -84,12 +83,10 @@ import org.smartregister.clientandeventmodel.Obs;
 import org.smartregister.commonregistry.CommonPersonObject;
 import org.smartregister.commonregistry.CommonRepository;
 import org.smartregister.cursoradapter.SmartRegisterQueryBuilder;
-import org.smartregister.domain.HdssCompoundHousehold;
 import org.smartregister.domain.Location;
 import org.smartregister.domain.PhysicalLocation;
 import org.smartregister.domain.PlanDefinition;
 import org.smartregister.domain.Task;
-import org.smartregister.repository.HdssRepository;
 import org.smartregister.repository.LocationRepository;
 import org.smartregister.repository.PlanDefinitionRepository;
 import org.smartregister.repository.StructureRepository;
@@ -140,7 +137,6 @@ public class ListTaskInteractor extends BaseInteractor {
 
     private PlanDefinitionRepository planRepository;
 
-    private HdssRepository hdssRepository;
 
     private RevealApplication revealApplication;
 
@@ -159,7 +155,6 @@ public class ListTaskInteractor extends BaseInteractor {
         revealApplication = RevealApplication.getInstance();
         taskDetails = new ArrayList<>();
         locationRepository = RevealApplication.getInstance().getLocationRepository();
-        hdssRepository = RevealApplication.getInstance().getHdssRepository();
         planRepository = RevealApplication.getInstance().getPlanDefinitionRepository();
     }
 
@@ -209,14 +204,6 @@ public class ListTaskInteractor extends BaseInteractor {
             sql = String.format("SELECT %s, %s, %s , %s from %s WHERE id = ?", SPRAY_STATUS, SPRAY_DATE, BASE_ENTITY_ID, Constants.SPRAY_OPERATOR, SPRAYED_STRUCTURES);
         } else if (Action.STRUCTURE_SURVEY.equals(interventionType)) {
             sql = String.format("SELECT t.%s, ss.%s, ss.%s, ss.%s from task t left join sprayed_structures ss on t.structure_id = ss.id where id = ?", BUSINESS_STATUS, SPRAY_DATE, BASE_ENTITY_ID, Constants.SPRAY_OPERATOR);
-        } else if (List.of(Action.SECONDARY_INDEX_CASE, Action.INDEX_CASE, Action.RCD).contains(interventionType)) {
-            sql = "SELECT  t.business_status,e.updatedAt,t.for,e.json,hhi.household_id  from task t \n" +
-                    "left join hdss_household_structure hhs on hhs.structure_id = t.for\n" +
-                    "left join hdss_household_individual hhi on hhi.household_id = hhs.household_id\n" +
-                    "left join hdss_individual hi on hi.individual_id = hhi.individual_id\n" +
-                    "left join event e on e.baseEntityId = hi.identifier\n" +
-                    "WHERE t.for  = ? and e.baseEntityId is not null\n" +
-                    "order by e.updatedAt desc LIMIT 1";
         }
 
         final String SQL = sql;
@@ -264,11 +251,6 @@ public class ListTaskInteractor extends BaseInteractor {
         appExecutors.diskIO().execute(runnable);
     }
 
-    public List<HdssCompoundHousehold> getHdssHouseHoldBStructure(String structureId){
-      return hdssRepository.getCompoundAndHouseholdListByStructureId(
-            structureId);
-    }
-
     private void getSprayDetails(String interventionType, String structureId, CardDetails cardDetails) {
         if (!IRS.equals(interventionType)) {
             return;
@@ -294,8 +276,6 @@ public class ListTaskInteractor extends BaseInteractor {
             cardDetails = createSurveyCardDetailsWithSprayDetails(cursor, interventionType, location);
         } else if (Action.STRUCTURE_SURVEY.equals(interventionType)) {
             cardDetails = createSurveyCardDetails(cursor, interventionType, location);
-        } else if (List.of(Action.SECONDARY_INDEX_CASE, Action.INDEX_CASE, Action.RCD).contains(interventionType)) {
-            cardDetails = createGdrsCardDetails(cursor, interventionType, location);
         }
 
         return cardDetails;
@@ -331,38 +311,6 @@ public class ListTaskInteractor extends BaseInteractor {
     }
 
 
-
-    private CardDetails createGdrsCardDetails(final Cursor cursor, final String interventionType, Location location) {
-        String businessStatus = CardDetailsUtil.getTranslatedBusinessStatus(cursor.getString(cursor.getColumnIndexOrThrow(BUSINESS_STATUS)));
-        String date = cursor.getString(cursor.getColumnIndexOrThrow(UPDATED_AT));
-        String json = cursor.getString(cursor.getColumnIndexOrThrow(JSON));
-        String householdid = cursor.getString(cursor.getColumnIndexOrThrow(HOUSEHOLD_ID));
-
-        String operator = null;
-        try {
-            JSONObject jsonForm = new JSONObject(json);
-            JSONArray obs = getJSONArray(jsonForm, "obs");
-            if (obs != null) {
-                for (int i = 0; i < obs.length(); i++) {
-                    JSONObject ob = obs.getJSONObject(i);
-                    String fieldCode = getString(ob, "fieldCode");
-                    JSONArray values = getJSONArray(ob, "values");
-                    if (fieldCode != null && fieldCode.equals(JsonForm.HEALTH_WORKER_SUPERVISOR)) {
-                        operator = values != null ? values.getString(0) : null;
-                    }
-                }
-            }
-
-        } catch (JSONException e) {
-            operator = null;
-        }
-
-        return new SurveyCardDetails(
-                businessStatus,
-                date,
-                operator,
-                householdid);
-    }
 
     private SprayCardDetails createSprayCardDetails(Cursor cursor) {
         String reason = cursor.getString(cursor.getColumnIndex("not_sprayed_reason"));
@@ -552,19 +500,10 @@ public class ListTaskInteractor extends BaseInteractor {
                     featureCollection = createFeatureCollection();
                     if (operationalAreaLocation != null) {
                         Map<String, Set<Task>> tasks = new HashMap<>();
-                        Map<String, TaskRepository.TaskCount> taskCounts = null;
 
                         PlanDefinition planDefinitionById = planRepository.findPlanDefinitionById(
                             PreferencesUtil.getInstance().getCurrentPlanId());
 
-                        if ("TRUE".equals(sharedPreferences.getPreference(IS_GDRS_PLAN))) {
-                            tasks = taskRepository.getTasksByPlanAndGroupForGdrs(plan, operationalAreaLocation.getId());
-
-                            List<String> structureIds = tasks.values().stream().flatMap(Collection::stream).map(Task::getForEntity).collect(Collectors.toList());
-                             taskCounts = taskRepository.getGdrsMemberTaskCounts(structureIds, List.of(COMPLETE), List.of("CANCELLED"));
-
-
-                        }
                         // Children of the operational area at any level (structures included):
                         // there is one location table, so no target-level branch.
                         List<Location> structures = revealApplication.getLocationRepository()
@@ -576,102 +515,99 @@ public class ListTaskInteractor extends BaseInteractor {
                         // (keyed by structure_id). The structures list that feeds the existing
                         // structure renderer is left unchanged so normal structure rendering is
                         // not affected; admin-level task rendering is layered on separately.
-                        if (!"TRUE".equals(sharedPreferences.getPreference(IS_GDRS_PLAN))) {
-                            List<String> taskLocationIds = new ArrayList<>();
-                            taskLocationIds.add(operationalAreaLocation.getId());
-                            for (Location structure : structures) {
-                                taskLocationIds.add(structure.getId());
-                            }
-                            for (Feature parentFeature : parentLocations) {
-                                if (parentFeature.id() != null && !taskLocationIds.contains(parentFeature.id())) {
-                                    taskLocationIds.add(parentFeature.id());
-                                }
-                            }
-                            tasks = taskRepository.getTasksByPlanAndLocations(plan, taskLocationIds);
-                            Timber.tag("TaskRender").d("fetchLocationsWithParents plan=%s oa=%s taskLocationIds=%d tasksKeyed=%d",
-                                    plan, operationalAreaLocation.getId(), taskLocationIds.size(), tasks.size());
-
-                            // Some tasks are not on child structures but on the operational area
-                            // itself or on an ancestor (admin) location. Those keyed locations are
-                            // not in the child-structure list the builder iterates, so add them as
-                            // features here. Only locations with valid geometry/properties are
-                            // added, to avoid a NullPointerException in the feature builder that
-                            // would blank the whole map.
-                            Set<String> renderedIds = structures.stream()
-                                    .map(Location::getId).collect(Collectors.toSet());
-                            for (String taskLocationId : tasks.keySet()) {
-                                if (taskLocationId == null || renderedIds.contains(taskLocationId)) {
-                                    continue;
-                                }
-                                Location taskLocation = operationalAreaLocation.getId().equals(taskLocationId)
-                                        ? operationalAreaLocation
-                                        : Utils.getLocationById(taskLocationId);
-                                if (taskLocation != null && taskLocation.getProperties() != null
-                                        && taskLocation.getGeometry() != null) {
-                                    structures.add(taskLocation);
-                                    renderedIds.add(taskLocationId);
-                                } else {
-                                    Timber.tag("TaskRender").w(
-                                            "Skipping task location %s - missing location/properties/geometry; %d task(s) will not render",
-                                            taskLocationId,
-                                            tasks.get(taskLocationId) == null ? 0 : tasks.get(taskLocationId).size());
-                                }
-                            }
-
-                            // A user who may create tasks (permission CREATE_TASK) must be able to
-                            // tap the operational area and its ancestors, with or without tasks, so
-                            // they are drawn as queryable features too. Only locations at or below
-                            // the user's assignment are added: ancestors above it stay boundaries.
-                            if (org.smartregister.reveal.util.DeviceTaskCreation.hasAnyPermission()) {
-                                List<String> creatableIds = new ArrayList<>();
-                                creatableIds.add(operationalAreaLocation.getId());
-                                for (Feature parentFeature : parentLocations) {
-                                    if (parentFeature.id() != null) {
-                                        creatableIds.add(parentFeature.id());
-                                    }
-                                }
-                                for (String locationId : creatableIds) {
-                                    if (renderedIds.contains(locationId)
-                                            || !org.smartregister.reveal.util.DeviceTaskCreation.isInAssignment(locationId)) {
-                                        continue;
-                                    }
-                                    Location creatableLocation = operationalAreaLocation.getId().equals(locationId)
-                                            ? operationalAreaLocation
-                                            : Utils.getLocationById(locationId);
-                                    if (creatableLocation != null && creatableLocation.getProperties() != null
-                                            && creatableLocation.getGeometry() != null) {
-                                        structures.add(creatableLocation);
-                                        renderedIds.add(locationId);
-                                    }
-                                }
-                            }
-
-                            // Site points sit one level below their site, so they are not children
-                            // of the operational area. Add the points of every site drawn here; they
-                            // carry no tasks (the task stays on the site) and are drawn as symbols
-                            // by site type (RevealMapHelper), not by the fill/circle layers.
-                            List<Location> sitePoints = new ArrayList<>();
-                            for (Location location : structures) {
-                                if (location.getProperties() == null
-                                        || !Utils.SITE.equalsIgnoreCase(location.getProperties().getGeographicLevel())) {
-                                    continue;
-                                }
-                                for (Location child : revealApplication.getLocationRepository()
-                                        .getLocationsByParentId(location.getId())) {
-                                    if (child.getProperties() != null && child.getGeometry() != null
-                                            && Utils.SITE_POINT.equalsIgnoreCase(child.getProperties().getGeographicLevel())
-                                            && renderedIds.add(child.getId())) {
-                                        sitePoints.add(child);
-                                    }
-                                }
-                            }
-                            structures.addAll(sitePoints);
-                            Timber.tag("TaskRender").d("fetchLocationsWithParents oa=%s sitePoints=%d",
-                                    operationalAreaLocation.getId(), sitePoints.size());
+                        List<String> taskLocationIds = new ArrayList<>();
+                        taskLocationIds.add(operationalAreaLocation.getId());
+                        for (Location structure : structures) {
+                            taskLocationIds.add(structure.getId());
                         }
+                        for (Feature parentFeature : parentLocations) {
+                            if (parentFeature.id() != null && !taskLocationIds.contains(parentFeature.id())) {
+                                taskLocationIds.add(parentFeature.id());
+                            }
+                        }
+                        tasks = taskRepository.getTasksByPlanAndLocations(plan, taskLocationIds);
+                        Timber.tag("TaskRender").d("fetchLocationsWithParents plan=%s oa=%s taskLocationIds=%d tasksKeyed=%d",
+                                plan, operationalAreaLocation.getId(), taskLocationIds.size(), tasks.size());
+
+                        // Some tasks are not on child structures but on the operational area
+                        // itself or on an ancestor (admin) location. Those keyed locations are
+                        // not in the child-structure list the builder iterates, so add them as
+                        // features here. Only locations with valid geometry/properties are
+                        // added, to avoid a NullPointerException in the feature builder that
+                        // would blank the whole map.
+                        Set<String> renderedIds = structures.stream()
+                                .map(Location::getId).collect(Collectors.toSet());
+                        for (String taskLocationId : tasks.keySet()) {
+                            if (taskLocationId == null || renderedIds.contains(taskLocationId)) {
+                                continue;
+                            }
+                            Location taskLocation = operationalAreaLocation.getId().equals(taskLocationId)
+                                    ? operationalAreaLocation
+                                    : Utils.getLocationById(taskLocationId);
+                            if (taskLocation != null && taskLocation.getProperties() != null
+                                    && taskLocation.getGeometry() != null) {
+                                structures.add(taskLocation);
+                                renderedIds.add(taskLocationId);
+                            } else {
+                                Timber.tag("TaskRender").w(
+                                        "Skipping task location %s - missing location/properties/geometry; %d task(s) will not render",
+                                        taskLocationId,
+                                        tasks.get(taskLocationId) == null ? 0 : tasks.get(taskLocationId).size());
+                            }
+                        }
+
+                        // A user who may create tasks (permission CREATE_TASK) must be able to
+                        // tap the operational area and its ancestors, with or without tasks, so
+                        // they are drawn as queryable features too. Only locations at or below
+                        // the user's assignment are added: ancestors above it stay boundaries.
+                        if (org.smartregister.reveal.util.DeviceTaskCreation.hasAnyPermission()) {
+                            List<String> creatableIds = new ArrayList<>();
+                            creatableIds.add(operationalAreaLocation.getId());
+                            for (Feature parentFeature : parentLocations) {
+                                if (parentFeature.id() != null) {
+                                    creatableIds.add(parentFeature.id());
+                                }
+                            }
+                            for (String locationId : creatableIds) {
+                                if (renderedIds.contains(locationId)
+                                        || !org.smartregister.reveal.util.DeviceTaskCreation.isInAssignment(locationId)) {
+                                    continue;
+                                }
+                                Location creatableLocation = operationalAreaLocation.getId().equals(locationId)
+                                        ? operationalAreaLocation
+                                        : Utils.getLocationById(locationId);
+                                if (creatableLocation != null && creatableLocation.getProperties() != null
+                                        && creatableLocation.getGeometry() != null) {
+                                    structures.add(creatableLocation);
+                                    renderedIds.add(locationId);
+                                }
+                            }
+                        }
+
+                        // Site points sit one level below their site, so they are not children
+                        // of the operational area. Add the points of every site drawn here; they
+                        // carry no tasks (the task stays on the site) and are drawn as symbols
+                        // by site type (RevealMapHelper), not by the fill/circle layers.
+                        List<Location> sitePoints = new ArrayList<>();
+                        for (Location location : structures) {
+                            if (location.getProperties() == null
+                                    || !Utils.SITE.equalsIgnoreCase(location.getProperties().getGeographicLevel())) {
+                                continue;
+                            }
+                            for (Location child : revealApplication.getLocationRepository()
+                                    .getLocationsByParentId(location.getId())) {
+                                if (child.getProperties() != null && child.getGeometry() != null
+                                        && Utils.SITE_POINT.equalsIgnoreCase(child.getProperties().getGeographicLevel())
+                                        && renderedIds.add(child.getId())) {
+                                    sitePoints.add(child);
+                                }
+                            }
+                        }
+                        structures.addAll(sitePoints);
+                        Timber.tag("TaskRender").d("fetchLocationsWithParents oa=%s sitePoints=%d",
+                                operationalAreaLocation.getId(), sitePoints.size());
                         Timber.tag("WriteValue").i("fetchLocationsWithParents operationalAreaLocation structures size %s", tasks.size());
                         Timber.tag("WriteValue").i("fetchLocationsWithParents operationalAreaLocation structures size %s", structures.size());
-                        Map<String, Boolean> isAHouseholdByStructureList =  hdssRepository.getIsAHouseholdByStructureList(structures.stream().map(PhysicalLocation::getId).collect(Collectors.toList()));
                         Map<String, StructureDetails> structureNames = getStructureName(
                                 operationalAreaLocation.getId());
                         taskDetailsList = IndicatorUtils.processTaskDetails(tasks);
@@ -680,28 +616,22 @@ public class ListTaskInteractor extends BaseInteractor {
                             indexCase = getIndexCaseStructure(plan);
                         }
                         String features;
-                        if ("TRUE".equals(sharedPreferences.getPreference(IS_GDRS_PLAN))){
-                            features = GeoJsonUtils
-                                    .getGeoJsonFromStructuresAndTasksForGdrs(structures, tasks, indexCase, structureNames,taskCounts, isAHouseholdByStructureList);
-                            featureCollection.put(GeoJSON.FEATURES, new JSONArray(features));
-                        } else {
-                            // The polygon fill comes from ActivityProgress (one row per location
-                            // for this plan), not from the individual tasks. Rows are kept current
-                            // on every task write; the first time (no rows yet, e.g. an upgraded
-                            // install) they are built once from the tasks already on the device.
-                            org.smartregister.reveal.repository.ActivityProgressRepository progressRepository =
-                                    revealApplication.getActivityProgressRepository();
-                            Map<String, ActivityProgress> progressByLocation = progressRepository.getByPlan(plan);
-                            if (progressByLocation.isEmpty()) {
-                                progressRepository.recomputeAll();
-                                progressByLocation = progressRepository.getByPlan(plan);
-                            }
-                            Timber.tag("TaskRender").d("fetchLocationsWithParents plan=%s progressRows=%d",
-                                    plan, progressByLocation.size());
-                           features = GeoJsonUtils
-                                    .getGeoJsonFromStructuresAndTasks(structures, tasks, indexCase, structureNames,planDefinitionById, progressByLocation);
-                            featureCollection.put(GeoJSON.FEATURES, new JSONArray(features));
+                        // The polygon fill comes from ActivityProgress (one row per location
+                        // for this plan), not from the individual tasks. Rows are kept current
+                        // on every task write; the first time (no rows yet, e.g. an upgraded
+                        // install) they are built once from the tasks already on the device.
+                        org.smartregister.reveal.repository.ActivityProgressRepository progressRepository =
+                                revealApplication.getActivityProgressRepository();
+                        Map<String, ActivityProgress> progressByLocation = progressRepository.getByPlan(plan);
+                        if (progressByLocation.isEmpty()) {
+                            progressRepository.recomputeAll();
+                            progressByLocation = progressRepository.getByPlan(plan);
                         }
+                        Timber.tag("TaskRender").d("fetchLocationsWithParents plan=%s progressRows=%d",
+                                plan, progressByLocation.size());
+                       features = GeoJsonUtils
+                                .getGeoJsonFromStructuresAndTasks(structures, tasks, indexCase, structureNames,planDefinitionById, progressByLocation);
+                        featureCollection.put(GeoJSON.FEATURES, new JSONArray(features));
 
                         Timber.tag("WriteValue").i("operationalAreaLocation structures size %s", structures.size());
 

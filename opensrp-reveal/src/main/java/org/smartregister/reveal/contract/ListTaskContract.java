@@ -45,8 +45,6 @@ public interface ListTaskContract {
 
 //        void registerFamily();
 
-        void openRCD();
-
         void openFormByTemplate(String formTemplate);
 
         void openFormByJson(String formTemplate);

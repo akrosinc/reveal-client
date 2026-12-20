@@ -58,9 +58,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.json.JSONObject;
 import org.smartregister.cursoradapter.SmartRegisterQueryBuilder;
 import org.smartregister.domain.Event;
-import org.smartregister.domain.HdssCompoundHousehold;
 import org.smartregister.repository.EventClientRepository.event_column;
-import org.smartregister.repository.HdssRepository;
 import org.smartregister.repository.LocationRepository;
 import org.smartregister.reveal.application.RevealApplication;
 import org.smartregister.reveal.contract.TaskRegisterFragmentContract;
@@ -79,7 +77,6 @@ public class TaskRegisterFragmentInteractor extends BaseInteractor
     implements TaskRegisterFragmentContract.Interactor {
 
   private final LocationRepository locationRepository;
-  private final HdssRepository hdssRepository;
   private final Float locationBuffer;
   private InteractorUtils interactorUtils;
 
@@ -95,7 +92,6 @@ public class TaskRegisterFragmentInteractor extends BaseInteractor
     super(presenter);
     this.locationBuffer = locationBuffer;
     locationRepository = RevealApplication.getInstance().getLocationRepository();
-    hdssRepository = RevealApplication.getInstance().getHdssRepository();
     interactorUtils =
         new InteractorUtils(
             RevealApplication.getInstance().getTaskRepository(),
@@ -328,26 +324,7 @@ public class TaskRegisterFragmentInteractor extends BaseInteractor
                       houseLabel,
                       false));
 
-              if (PreferencesUtil.getInstance().isGdrsPlan() != null
-                  && PreferencesUtil.getInstance().isGdrsPlan().equals("TRUE")) {
-                getHdssDetailsForTasks(tasks, lastLocation, structuresWithinBuffer);
-
-                tasks.sort(
-                    new Comparator<TaskDetails>() {
-                      @Override
-                      public int compare(TaskDetails o1, TaskDetails o2) {
-                        Timber.tag("syncCreatedTaskToServer")
-                            .i("sort %s %s", o1.getHouseHoldId(), o2.getHouseHoldId());
-                        if (o2.getHouseHoldId() != null && o1.getHouseHoldId() != null) {
-                          return o1.getHouseHoldId().compareTo(o2.getHouseHoldId());
-                        } else {
-                          return 0;
-                        }
-                      }
-                    });
-              } else {
-                Collections.sort(tasks);
-              }
+              Collections.sort(tasks);
 
               appExecutors
                   .mainThread()
@@ -487,41 +464,6 @@ public class TaskRegisterFragmentInteractor extends BaseInteractor
                         getPresenter().onTasksFound(tasks, finalStructuresWithinBuffer);
                       });
             });
-  }
-
-  public void getHdssDetailsForTasks(
-      List<TaskDetails> tasks, Location location, int structuresWithinBuffer) {
-    if (tasks == null) return;
-
-    for (TaskDetails taskDetails : tasks) {
-      if (List.of(
-              Constants.Action.RCD,
-              Constants.Action.INDEX_CASE,
-              Constants.Action.SECONDARY_INDEX_CASE)
-          .contains(taskDetails.getTaskCode())) {
-
-        List<HdssCompoundHousehold> compoundAndHouseholdByStructureId =
-            hdssRepository.getCompoundAndHouseholdListByStructureId(taskDetails.getTaskEntity());
-
-
-        if (compoundAndHouseholdByStructureId != null
-            && !compoundAndHouseholdByStructureId.isEmpty()) {
-          taskDetails.setCompoundId(compoundAndHouseholdByStructureId.get(0).getCompoundId());
-          taskDetails.setHouseHoldId(compoundAndHouseholdByStructureId.stream().map(
-              HdssCompoundHousehold::getHouseholdId).collect(
-              Collectors.joining("/")));
-        }
-      }
-    }
-    tasks.sort(
-        new Comparator<TaskDetails>() {
-          @Override
-          public int compare(TaskDetails o1, TaskDetails o2) {
-            Timber.tag("syncCreatedTaskToServer async")
-                .i("sort %s %s", o1.getHouseHoldId(), o2.getHouseHoldId());
-            return o1.getHouseHoldId().compareTo(o2.getHouseHoldId());
-          }
-        });
   }
 
   public void getStructure(TaskDetails taskDetails) {

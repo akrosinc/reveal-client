@@ -362,104 +362,6 @@ public class TaskRepository extends BaseRepository {
         return tasks;
     }
 
-    public Map<String, Set<Task>> getTasksByPlanAndGroupForGdrs(String planId, String groupId) {
-        Cursor cursor = null;
-        Map<String, Set<Task>> tasks = new HashMap<>();
-        try {
-            String[] params = new String[]{planId, groupId};
-            cursor = getReadableDatabase().rawQuery(String.format("SELECT t.*,hch.compound_id,hch.household_id  from task t " +
-                                    "INNER JOIN hdss_household_structure hhs on hhs.structure_id = t.for " +
-                                    "INNER join hdss_compound_household hch on hch.household_id = hhs.household_id " +
-                                    "WHERE t.%s=? AND t.%s =? AND t.%s NOT IN (%s)",
-                            PLAN_ID, GROUP_ID, STATUS,
-                            TextUtils.join(",", Collections.nCopies(INACTIVE_TASK_STATUS.length, "?"))),
-                    ArrayUtils.addAll(params, INACTIVE_TASK_STATUS));
-            while (cursor.moveToNext()) {
-                Set<Task> taskSet;
-                Task task = readCursorGdrs(cursor);
-                if (tasks.containsKey(task.getStructureId()))
-                    taskSet = tasks.get(task.getStructureId());
-                else
-                    taskSet = new HashSet<>();
-                taskSet.add(task);
-                tasks.put(task.getStructureId(), taskSet);
-            }
-        } catch (Exception e) {
-            Timber.tag("Reveal Exception").w(e);
-        } finally {
-            if (cursor != null)
-                cursor.close();
-        }
-        return tasks;
-    }
-
-    public Map<String, TaskCount> getGdrsMemberTaskCounts(List<String> structureIds
-            , List<String> businessStatuses, List<String> taskStates) {
-
-
-        StringBuilder inClause = new StringBuilder();
-        for (int i = 0; i < structureIds.size(); i++) {
-            inClause.append("?");
-            if (i < structureIds.size() - 1) {
-                inClause.append(", ");
-            }
-        }
-
-        StringBuilder statesInClause = new StringBuilder();
-        for (int i = 0; i < taskStates.size(); i++) {
-            statesInClause.append("?");
-            if (i < taskStates.size() - 1) {
-                statesInClause.append(", ");
-            }
-        }
-
-        StringBuilder businessStatesInClause = new StringBuilder();
-        for (int i = 0; i < businessStatuses.size(); i++) {
-            businessStatesInClause.append("?");
-            if (i < businessStatuses.size() - 1) {
-                businessStatesInClause.append(", ");
-            }
-        }
-
-
-        String sql = "SELECT " +
-                " hs.structure_id as structureId, t.code as code,t.business_status as businessStatus, count(*) as count \n" +
-                " from task t\n" +
-                " inner join hdss_individual i on t.for = i.identifier\n" +
-                " left join hdss_household_individual hi on hi.individual_id = i.individual_id\n" +
-                " left join hdss_household_structure hs on hs.household_id = hi.household_id\n" +
-                " WHERE t.status not in (" + statesInClause + ") and t.business_status not in (" + businessStatesInClause + ")\n" +
-                " and hs.structure_id in (" + inClause + ")\n" +
-                " group by hs.structure_id, t.code,t.business_status";
-
-
-        List<String> parameters = new ArrayList<>();
-        parameters.addAll(taskStates); // Example status to exclude (replace with your actual value)
-        parameters.addAll(businessStatuses); // Example business status to exclude (replace with your actual value)
-        parameters.addAll(structureIds);
-
-        try (Cursor cursor = getReadableDatabase().rawQuery(sql, parameters.toArray(new String[0]))) {
-
-            List<TaskCount> taskCounts = new ArrayList<>();
-
-            while (cursor.moveToNext()) {
-                TaskCount taskCount = new TaskCount();
-                taskCount.setCount(cursor.getInt(cursor.getColumnIndexOrThrow("count")));
-                taskCount.setBusinessStatus(cursor.getString(cursor.getColumnIndexOrThrow("businessStatus")));
-                taskCount.setStructureId(cursor.getString(cursor.getColumnIndexOrThrow("structureId")));
-                taskCount.setCode(cursor.getString(cursor.getColumnIndexOrThrow("code")));
-
-                taskCounts.add(taskCount);
-            }
-
-            return taskCounts.stream()
-                .collect(Collectors.toMap(
-                    tc -> tc.getStructureId() + "-" + tc.getCode(),
-                    tc -> tc,
-                    (a, b) -> a));
-        }
-    }
-
     @Getter
     @Setter
     @ToString
@@ -588,21 +490,6 @@ public class TaskRepository extends BaseRepository {
         if (detailsCol >= 0 && !cursor.isNull(detailsCol)) {
             task.setDetails(TaskServiceHelper.taskGson.fromJson(cursor.getString(detailsCol), Task.Details.class));
         }
-        return task;
-    }
-
-    public Task readCursorGdrs(Cursor cursor) {
-        Task task = readCursor(cursor);
-        String householdId = cursor.getString(cursor.getColumnIndex(HOUSEHOLD_ID));
-        if (householdId != null) {
-            task.setHouseholdId(householdId);
-        }
-
-        String compoundId = cursor.getString(cursor.getColumnIndex(COMPOUND_ID));
-        if (householdId != null) {
-            task.setCompoundId(compoundId);
-        }
-
         return task;
     }
 

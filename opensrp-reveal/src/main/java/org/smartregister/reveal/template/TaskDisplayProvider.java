@@ -6,7 +6,7 @@ import org.smartregister.domain.Task;
  * Provides display values for a single {@link Task} row inside
  * {@link org.smartregister.reveal.template.TaskRecyclerFragment}.
  *
- * <p>Implement this per use-case (e.g. GDRSTaskDisplayProvider) to supply
+ * <p>Implement this per use-case (e.g. a plan-specific provider) to supply
  * domain-specific labels and colours without coupling the generic recycler
  * to any specific repository or domain object beyond {@link Task}.
  */
