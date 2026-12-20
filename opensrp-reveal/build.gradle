@@ -379,6 +379,13 @@ dependencies {
     }
 
     implementation 'id.zelory:compressor:2.1.1'
+
+    // QR code pairing in the P2P transfer screens (org.smartregister.reveal.p2p); same
+    // versions as p2p-sync, which keeps them as 'implementation' and so does not expose them.
+    implementation('com.journeyapps:zxing-android-embedded:4.3.0') {
+        exclude group: 'androidx.legacy', module: 'legacy-support-v4'
+    }
+    implementation 'com.google.zxing:core:3.5.2'
     implementation 'androidx.legacy:legacy-support-v4:1.0.0'
 //    implementation 'com.google.android.material:material:1.2.1'
     implementation 'androidx.constraintlayout:constraintlayout:2.0.4'

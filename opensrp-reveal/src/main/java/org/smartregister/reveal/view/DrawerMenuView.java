@@ -47,6 +47,7 @@ import org.smartregister.repository.PlanDefinitionRepository;
 import org.smartregister.reveal.BuildConfig;
 import org.smartregister.reveal.R;
 import org.smartregister.reveal.application.RevealApplication;
+import org.smartregister.reveal.p2p.ui.P2pTransportSelectActivity;
 import org.smartregister.reveal.contract.BaseDrawerContract;
 import org.smartregister.reveal.interactor.BaseDrawerInteractor;
 import org.smartregister.reveal.presenter.BaseDrawerPresenter;
@@ -537,7 +538,26 @@ public class DrawerMenuView implements View.OnClickListener, BaseDrawerContract.
   }
 
   private void startP2PActivity() {
-    getContext().startActivity(new Intent(getContext(), LocationPickerActivity.class));
+    if (isServerSyncRunning()) {
+      Toast.makeText(getContext(), "Please wait, let sync complete", Toast.LENGTH_SHORT).show();
+      return;
+    }
+    getContext().startActivity(new Intent(getContext(), P2pTransportSelectActivity.class));
+  }
+
+  /**
+   * True only while a server sync is actually running. The total sync progress is deliberately not
+   * used: it stays below 100 whenever the device holds unsynced data, which is exactly when P2P
+   * transfer must stay available.
+   */
+  private boolean isServerSyncRunning() {
+    boolean inProgress =
+        RevealApplication.getInstance().getContext().allSharedPreferences().fetchIsSyncInProgress();
+    ProgressBar progressBar =
+        this.activity.getActivity() != null
+            ? this.activity.getActivity().findViewById(R.id.sync_progress_bar)
+            : null;
+    return inProgress || (progressBar != null && progressBar.getVisibility() == View.VISIBLE);
   }
 
   @Override
